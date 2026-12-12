@@ -20,7 +20,6 @@
   (fold-files (lambda (path kind acc)
                 (cond
                   [(ignore? path) (values acc #f)]
-                  ; NOTE: should I simply assume `*.rkt` is not a ignored file?
                   [(and (eq? kind 'file)
                         (for/or ([ext (get-module-suffixes)])
                           (path-has-extension? path (bytes-append #"." ext))))
