@@ -8,8 +8,6 @@
            "drracket-plugin-lib"
            "drracket-tool-lib"
            "raco-invoke"
-           ; runtime
-           "erl"
            ; syntax
            "try-catch-finally-lib"
            "curly-fn-lib"
