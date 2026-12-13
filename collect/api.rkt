@@ -13,7 +13,8 @@
          compiler/module-suffix
          "collector.rkt"
          "record.rkt"
-         "../log.rkt")
+         "../log.rkt"
+         "../project/raco-mod.rkt")
 
 ; NOTE: on a 10-core M-series Mac (Racket 9.3 CS, 154 files), throughput with c parallel
 ; workers was 4.8/6.3/7.6/8.6/8.8/9.1/8.9/8.4 files/s for c = 1/2/3/4/5/6/8/10: expansion
@@ -105,7 +106,7 @@
     (with-handlers ([exn:fail? (λ (e)
                                  (log:error "collect ~a failed: ~a" path (exn-message e))
                                  #f)])
-      (collect-from path (make-base-namespace))))
+      (call-in-project-environment path (λ () (collect-from path (make-base-namespace))))))
   (locked
    (hash-remove! running path)
    (when (and rec (= generation (hash-ref generations path 0)))

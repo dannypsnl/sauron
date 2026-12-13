@@ -95,6 +95,10 @@ The file tree is provided by @hyperlink["https://docs.racket-lang.org/files-view
 
 Opening a project via @litchar{c+m} moves the viewer to it; moving the viewer into another project (a directory contains @litchar{info.rkt} or @litchar{.git}) makes it the current project.
 
+@subsection{raco mod}
+
+For a file under a directory containing @litchar{info.sum}, i.e. a @hyperlink["https://github.com/dannypsnl/raco-mod"]{raco mod} project, jump to definition, documentation and references resolve the project's dependencies (@litchar{.rkt/addon}) and reuse its compiled code (@litchar{.rkt/compiled}), the same as @exec{raco mod exec}. Run @exec{raco mod sync} first; before that, the project is treated as a plain one.
+
 @section{Special symbol(LaTeX/Agda like) support}
 
 Sauron also supports converting input starting from @litchar{\} when entering the space key after these char sequences, this should be helpful for PLT/Math researchers.

@@ -5,6 +5,9 @@
   and jump-to-definition/documentation never wait for collection
   (154-file project: 45s → 18s to collect everything, peak memory 1.9GB → 0.66GB)
 - show references no longer keeps references from deleted or re-collected files
+- files of a [raco mod](https://github.com/dannypsnl/raco-mod) project (a directory with `info.sum`)
+  are collected with the project's dependencies (`.rkt/addon`) and compiled code (`.rkt/compiled`),
+  so jump to definition, documentation and references work without installing them globally
 
 ### v1.6.0
 
