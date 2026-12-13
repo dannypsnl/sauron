@@ -3,18 +3,18 @@
          (struct-out record))
 (require data/interval-map)
 
-(define (make-record #:created-time [created-time (current-seconds)]
-                     #:doc [doc (make-interval-map)]
+(define (make-record #:doc [doc (make-interval-map)]
                      #:defs [defs (make-interval-map)]
-                     #:requires [requires (make-hash)])
-  (record created-time
-          doc
+                     #:requires [requires (make-hash)]
+                     #:refs [refs (hash)])
+  (record doc
           defs
-          requires))
+          requires
+          refs))
 
 (struct record
-  (created-time
-   doc
+  (doc
    defs
-   requires)
+   requires
+   refs)
   #:transparent)
