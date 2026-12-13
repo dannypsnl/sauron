@@ -1,5 +1,11 @@
 ### To Release
 
+- collectors no longer run one actor (and one OS thread) per file: a pool of at most 4 parallel
+  workers drains a deduplicated queue, files the editor asks about jump the queue,
+  and jump-to-definition/documentation never wait for collection
+  (154-file project: 45s → 18s to collect everything, peak memory 1.9GB → 0.66GB)
+- show references no longer keeps references from deleted or re-collected files
+
 ### v1.6.0
 
 - new color schemes **Alabaster** and **Alabaster Dark** (Preferences | Colors | Color Schemes),
