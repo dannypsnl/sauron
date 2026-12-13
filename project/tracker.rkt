@@ -43,10 +43,10 @@
                   (match (file-watcher-channel-get)
                     [(list 'robust 'add path)
                      (when (and (module-file? path) (file-exists? path))
-                       (create path))]
+                       (update path))]
                     [(list 'robust 'remove path)
                      (when (module-file? path)
-                       (terminate-record-maintainer path))]
+                       (forget path))]
                     [(list 'robust 'change path)
                      (when (module-file? path)
                        (update path))]

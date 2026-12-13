@@ -1,7 +1,6 @@
 #lang racket/gui
 
-(provide collect-from
-         projectwise-references)
+(provide collect-from)
 
 (require drracket/check-syntax
          syntax/modread
@@ -11,9 +10,6 @@
          sauron/collect/record
          sauron/log)
 
-;; Global reference map: (filename . id) -> list of (reference-file start end)
-(define projectwise-references (make-hash))
-
 (define collector%
   (class (annotations-mixin object%)
     (init-field src text)
@@ -21,6 +17,10 @@
     (define doc (make-interval-map))
     (define defs (make-interval-map))
     (define requires (make-hash))
+    (define refs (hash))
+
+    (define/private (add-ref! key reference-info)
+      (set! refs (hash-update refs key (λ (s) (set-add s reference-info)) (set))))
 
     (define/override (syncheck:find-source-object stx) (and (equal? src (syntax-source stx)) src))
 
@@ -57,31 +57,21 @@
       (unless require-arrow?
         (define id (string->symbol (send text get-text start-left start-right)))
         (define key (list src id))
-        (define reference-info (list src end-left end-right))
-        (dict-update! projectwise-references key 
-                     (lambda (refs) (set-add refs reference-info))
-                     (set))))
+        (add-ref! key (list src end-left end-right))))
 
     (define/override (syncheck:add-jump-to-definition source-obj start end id filename submods)
       (define key (list (or filename src) id))
-      (define reference-info (list src start end))
-      (dict-update! projectwise-references key 
-                   (lambda (refs) (set-add refs reference-info))
-                   (set)))
+      (add-ref! key (list src start end)))
 
     (define/override (syncheck:add-definition-target source-obj start end id mods)
-      ; interval map to find the symbol name of this range
-      ; e.g. if I write down
-      ; (define xxx ...)
-      ; the range of `xxx` should map to `xxx` this symbol
       (log:debug "syncheck:add-definition-target ~a:~a" source-obj id)
       (interval-map-set! defs start end id))
 
     (define/public (build-record)
-      (make-record #:created-time (current-seconds)
-                   #:doc doc
+      (make-record #:doc doc
                    #:defs defs
-                   #:requires requires))
+                   #:requires requires
+                   #:refs refs))
     (super-new)))
 
 (define (collect-from path ns)
@@ -109,7 +99,6 @@ modify from https://github.com/jeapostrophe/racket-langserver/blob/master/docs-h
 origin author: https://github.com/jeapostrophe/racket-langserver/graphs/contributors
 modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
 |#
-;; Example: '(def ((quote #%kernel) hasheq)) => "(def._((quote._~23~25kernel)._hasheq))"
 ;; mostly a copy of a closed function `anchor-name` in `scribble-lib/scribble/html-render.rkt`
 (define (def-tag->html-anchor-tag v)
   (define (encode-byte b)
