@@ -36,6 +36,9 @@
 (define (code-editor? receiver)
   (and (is-a? receiver racket:text<%>)
        (object-method-arity-includes? receiver 'get-tab 0)))
+(define (sexp-navigable? receiver)
+  (and (is-a? receiver racket:text<%>)
+       (not (send receiver is-stopped?))))
 (define ((when-code-editor f) editor event)
   (when (code-editor? editor) (f editor event)))
 (define ((when-text f) editor event)
@@ -58,6 +61,7 @@
                                          [(not (= sp (send editor get-end-position)))
                                           ;; we have a selection, send that to REPL
                                           (send-range-to-repl editor (send editor get-start-position) (send editor get-end-position) shift-focus?)]
+                                         [(not (sexp-navigable? editor)) (void)]
                                          [(send editor find-up-sexp sp)
                                           ;; we are inside some expression;
                                           ;; find the enclosing expression
@@ -191,7 +195,7 @@
 (opt/alt+
  "backspace"
  (λ (editor event)
-   (if (object-method-arity-includes? editor 'get-backward-sexp 1)
+   (if (sexp-navigable? editor)
        (let* ([cur-pos (send editor get-start-position)]
               [pre-sexp-pos (send editor get-backward-sexp cur-pos)])
          ; ensure pre-sexp existed
@@ -265,7 +269,7 @@
 (keybinding
  "space"
  (λ (editor event)
-   (when (object-method-arity-includes? editor 'get-backward-sexp 1)
+   (when (sexp-navigable? editor)
      (define end (send editor get-start-position))
      (define start (send editor get-backward-sexp end))
      (when start

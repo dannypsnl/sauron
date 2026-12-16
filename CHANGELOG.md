@@ -8,6 +8,8 @@
 - files of a [raco mod](https://github.com/dannypsnl/raco-mod) project (a directory with `info.sum`)
   are collected with the project's dependencies (`.rkt/addon`) and compiled code (`.rkt/compiled`),
   so jump to definition, documentation and references work without installing them globally
+- space, o+backspace, c+enter and saving no longer raise `colorer is stopped` errors
+  when DrRacket has no language chosen
 
 ### v1.6.0
 

@@ -47,7 +47,8 @@
                    (remove-trailing-whitespace start))
                  (parameterize-break #t (void))
                  (loop (add1 para))))
-             (when (and (>= (send this position-paragraph start) end-para)
+             (when (and (not (send this is-stopped?))
+                        (>= (send this position-paragraph start) end-para)
                         (<= (send this skip-whitespace (send this get-start-position) 'backward #f)
                             (send this paragraph-start-position first-para)))
                (send this set-position
