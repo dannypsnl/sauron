@@ -1,5 +1,7 @@
 ### To Release
 
+### v1.6.1
+
 - collectors no longer run one actor (and one OS thread) per file: a pool of at most 4 parallel
   workers drains a deduplicated queue, files the editor asks about jump the queue,
   and jump-to-definition/documentation never wait for collection
