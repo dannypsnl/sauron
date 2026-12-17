@@ -1,21 +1,23 @@
 #lang info
 (define collection "sauron")
-(define deps
-  '("rackunit-lib"
-    "base" "gui-lib"
-           "net-lib"
-           "data-lib"
-           "drracket-plugin-lib"
-           "drracket-tool-lib"
-           "raco-invoke"
-           ; syntax
-           "try-catch-finally-lib"
-           "curly-fn-lib"
-           ; bundle
-           "raco-new"
-           "drcomplete"
-           ; file tree panel
-           "files-viewer"))
+(define deps '("rackunit-lib"
+               "base"
+               "gui-lib"
+               "net-lib"
+               "data-lib"
+               "drracket-plugin-lib"
+               "drracket-tool-lib"
+               "raco-invoke"
+               "try-catch-finally-lib"
+               "curly-fn-lib"
+               "raco-new"
+               ("drcomplete" #:version "0.1")
+               "files-viewer"
+               ("drcomplete-filename" #:version "0.2")
+               ("drcomplete-required" #:version "0.2")
+               ("drcomplete-user-defined" #:version "0.2")
+               ("drcomplete-module" #:version "0.2")
+               ("drcomplete-auto" #:version "0.1")))
 (define build-deps '("scribble-lib" "racket-doc" "rackunit-lib" "gui-doc"))
 (define scribblings '(("scribblings/sauron.scrbl" (multi-page) ("DrRacket Plugins"))))
 (define pkg-desc "A Racket IDE")
