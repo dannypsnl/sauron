@@ -1,0 +1,33 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to release"
+        required: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - name: Extract release notes from CHANGELOG.md
+        run: |
+          awk -v h="### $TAG" '$0==h{f=1;next} f&&/^### /{exit} f' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "CHANGELOG.md has no \"### $TAG\" section" >&2
+            exit 1
+          fi
+      - name: Create GitHub release
+        run: gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
