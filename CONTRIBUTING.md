@@ -7,7 +7,7 @@ The following text would describe how to contribute to Sauron. I would keep this
 ### Code of Conduct
 
 This project and everyone participating in it is governed by the [Sauron Code of Conduct](https://github.com/racket-tw/sauron/blob/master/CODE_OF_CONDUCT.md).
-By participating, you are expected to uphold this code. Please report unacceptable behavior to dannypsnl@gmail.com.
+By participating, you are expected to uphold this code. Please report unacceptable behavior to inbox@dannypsnl.me.
 
 ### Code Standard
 
