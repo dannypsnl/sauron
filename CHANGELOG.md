@@ -7,6 +7,7 @@
   enter, tab or a click inserts the selected one, space still converts a completely typed name
   - every Greek letter by name (`\alpha`, `\Alpha`), composed symbols (`\->`, `\=>`, `\|->`, `\:=`, `\_1`),
     descriptive names (`\therefore`, `\compose`) and DrRacket's TeX names
+- the autocompletion menu follows the color scheme, its text no longer takes the color of nearby code
 
 ### v1.6.1
 
