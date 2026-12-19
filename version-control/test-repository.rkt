@@ -2,6 +2,8 @@
 
 (provide git
          call-with-repository
+         call-with-clone
+         commit-file
          (struct-out dialog)
          dialogs-during)
 
@@ -38,6 +40,33 @@
      void
      use
      (λ () (delete-directory/files repository)))))
+
+(define (commit-file name)
+  (display-to-file name name)
+  (git "add" name)
+  (git "commit" "-m" (string-append "add " name)))
+
+(define (call-with-clone #:ahead [ahead '()] #:behind [behind '()] use)
+  (call-with-repository
+   (λ ()
+     (git "config" "--global" "init.defaultBranch" "main")
+     (git "init" "--bare" "remote")
+     (git "clone" "remote" "colleague")
+     (git "clone" "remote" "mine")
+     (define-values (colleague mine) (values (build-path (current-directory) "colleague")
+                                             (build-path (current-directory) "mine")))
+     (parameterize ([current-directory colleague])
+       (commit-file "first")
+       (git "push" "origin" "main"))
+     (parameterize ([current-directory mine])
+       (git "pull"))
+     (parameterize ([current-directory colleague])
+       (for-each commit-file behind)
+       (git "push" "origin" "main"))
+     (preferences:set 'current-project mine)
+     (parameterize ([current-directory mine])
+       (for-each commit-file ahead)
+       (use)))))
 
 (struct dialog (title message buttons style) #:transparent)
 
