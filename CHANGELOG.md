@@ -1,5 +1,9 @@
 ### To Release
 
+- c+r renames inline: a field opens right below the identifier, every occurrence is dimmed,
+  enter applies (one undo reverts all), escape or a click elsewhere cancels
+  - falls back to DrRacket's dialog when check syntax has no information about the identifier
+
 ### v1.6.1
 
 - collectors no longer run one actor (and one OS thread) per file: a pool of at most 4 parallel
