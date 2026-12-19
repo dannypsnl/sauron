@@ -3,6 +3,10 @@
 - c+r renames inline: a field opens right below the identifier, every occurrence is dimmed,
   enter applies (one undo reverts all), escape or a click elsewhere cancels
   - falls back to DrRacket's dialog when check syntax has no information about the identifier
+- typing `\` opens a list of math symbols below the cursor, typing on narrows it;
+  enter, tab or a click inserts the selected one, space still converts a completely typed name
+  - every Greek letter by name (`\alpha`, `\Alpha`), composed symbols (`\->`, `\=>`, `\|->`, `\:=`, `\_1`),
+    descriptive names (`\therefore`, `\compose`) and DrRacket's TeX names
 
 ### v1.6.1
 
