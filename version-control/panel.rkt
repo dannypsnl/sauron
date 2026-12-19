@@ -99,7 +99,7 @@
       ; show current status one file one line
       (define status (run '("git" "status" "--short" "--untracked-files=all" "-z")))
       (for ([changed (parse-git-status (get-output-string (result-output status)))])
-        (match-define (change kind filename renamed-from) changed)
+        (match-define (change _ staged filename renamed-from) changed)
         (define (path-of filename)
           (build-path (preferences:get 'current-project) filename))
         (new file-object% [parent files-zone]
@@ -115,7 +115,7 @@
              (log:debug "remove ~a from ready" filename)
              (run (list* "git" "reset" "HEAD" "--" (path-of filename)
                          (if renamed-from (list (path-of renamed-from)) '()))))]
-          [status kind])))
+          [status (if (eq? staged 'all) 'ready 'changes)])))
 
     ;;; init
     (update-status)))
