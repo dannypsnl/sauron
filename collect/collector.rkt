@@ -81,6 +81,7 @@
   (define-values (src-dir file dir?) (split-path path))
   (log:info "collect-from path: ~a" path)
   (define in (open-input-string (send text get-text)))
+  (port-count-lines! in)
 
   (try (define-values (add-syntax done) (make-traversal ns src-dir))
        (parameterize ([current-annotations collector]
@@ -115,3 +116,25 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
 (module+ main
   (define ns (make-base-namespace))
   (record-doc (collect-from (normalize-path "collector.rkt") ns)))
+
+(module+ test
+  (require rackunit)
+
+  (define (collect content)
+    (define file (make-temporary-file "sauron~a.rkt"))
+    (dynamic-wind
+     void
+     (λ ()
+       (display-to-file content file #:exists 'truncate)
+       (collect-from file (make-base-namespace)))
+     (λ () (delete-file file))))
+
+  (for ([line-ending '("\n" "\r\n")])
+    (test-case (format "positions count the characters an editor shows, lines end with ~s" line-ending)
+      (define lines '("#lang racket/base" "(define (f) \"中文 λ 😀\")" "(define after 1)"))
+      (define shown (string-join lines "\n"))
+      (define defs (record-defs (collect (string-join lines line-ending))))
+      (define after (caar (regexp-match-positions #rx"after" shown)))
+      (check-equal? (for/list ([position (list (sub1 after) after (+ after 4) (+ after 5))])
+                      (interval-map-ref defs position #f))
+                    '(#f after after #f)))))
