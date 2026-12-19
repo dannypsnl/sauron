@@ -63,7 +63,7 @@ It has three buttons for quick modify as the following list.
 @itemlist[
  @item{select all}
  @item{unselect all}
- @item{clean up}
+ @item{clean up: revert all changes and delete new files, after listing them and asking for confirmation}
  ]
 
 @subsection{Push/Pull}

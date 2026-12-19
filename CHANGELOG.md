@@ -14,6 +14,8 @@
 - version control: a failed commit keeps the message and shows git's reason
 - version control: the panel opens when files are renamed, copied, conflicted or changed again after being selected;
   a renamed file is listed by its new name, selecting or unselecting it covers the old name too
+- version control: clean up lists the files that will lose their changes or be deleted and asks first,
+  ignored files stay even when the change to `.gitignore` is cleaned up
 
 ### v1.6.1
 

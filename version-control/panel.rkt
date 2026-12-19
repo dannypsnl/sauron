@@ -31,9 +31,7 @@
                  (show-failure "Commit Failed" committed))
              ;;; after commit, we need to refresh files
              ; it's ok to commit without any ready files, in this case, all files be removed and added back later
-             (for ([f (send files-zone get-children)])
-               (send files-zone delete-child f))
-             (update-status)]
+             (refresh-files)]
             [else (super on-char e)]))))
     (define commit-message-editor (new commit-editor%))
     (send editor-canvas set-editor commit-message-editor)
@@ -63,10 +61,39 @@
       [label "clean up"]
       [callback
        (λ (btn event)
-         (run '("git" "reset" "--hard"))
-         (run '("git" "clean" "-fd"))
-         (for ([f (send files-zone get-children)])
-           (send files-zone delete-child f)))])
+         (clean-up))])
+
+    (define (refresh-files)
+      (for ([f (send files-zone get-children)])
+        (send files-zone delete-child f))
+      (update-status))
+
+    (define (clean-up)
+      (define tracked (run '("git" "status" "--short" "--untracked-files=no" "-z")))
+      (define untracked (run '("git" "ls-files" "--others" "--exclude-standard" "--full-name" "-z")))
+      (define unreadable (findf (negate result-succeeded?) (list tracked untracked)))
+      (define files
+        (remove-duplicates
+          (append (map change-filename (parse-git-status (get-output-string (result-output tracked))))
+                  (filter-not nested-repository? (string-split (get-output-string (result-output untracked)) "\0")))))
+      (cond
+        [unreadable (show-failure "Clean Up Failed" unreadable)]
+        [(null? files) (refresh-files)]
+        [(confirm? "Clean Up"
+                   (format "Files to revert or delete: ~a\nTheir changes will be lost, this cannot be undone.\n\n~a"
+                           (length files)
+                           (string-join files "\n"))
+                   "clean up"
+                   #:style '(default=2 caution))
+         (define failed
+           (for*/first ([command '(("git" "clean" "-fd") ("git" "reset" "--hard"))]
+                        [cleaned (in-value (run command))]
+                        #:unless (result-succeeded? cleaned))
+             cleaned))
+         (when failed
+           (show-failure "Clean Up Failed" failed))
+         (refresh-files)]
+        [else (void)]))
 
     (define/public (update-status)
       ; show current status one file one line
@@ -92,6 +119,9 @@
 
     ;;; init
     (update-status)))
+
+(define (nested-repository? untracked-path)
+  (string-suffix? untracked-path "/"))
 
 (define file-object%
   (class horizontal-panel%
@@ -247,6 +277,91 @@
                       #:name "old.txt"
                       #:selected '("D  old.txt")
                       #:unselected '(" D old.txt")))
+
+  (define (press label panel)
+    (define button
+      (let search ([area panel])
+        (cond
+          [(is-a? area button%) (and (equal? (send area get-label) label) area)]
+          [(is-a? area area-container<%>) (ormap search (send area get-children))]
+          [else #f])))
+    (send button command (new control-event% [event-type 'button])))
+
+  (define (call-with-changes use)
+    (call-with-repository
+     (λ ()
+       (for ([name '("modified" "staged" "deleted" "renamed-from")])
+         (display-to-file name name))
+       (git "add" ".")
+       (git "commit" "-m" "first")
+       (display-to-file "changed" "modified" #:exists 'truncate)
+       (display-to-file "changed" "staged" #:exists 'truncate)
+       (display-to-file "ignored" ".gitignore")
+       (git "add" "staged" ".gitignore")
+       (git "rm" "deleted")
+       (git "mv" "renamed-from" "renamed-to")
+       (display-to-file "" "ignored")
+       (make-directory "folder")
+       (display-to-file "" "folder/untracked")
+       (git "init" "nested")
+       (use))))
+
+  (define (snapshot)
+    (list (git "status" "--short" "--untracked-files=all")
+          (for/list ([path (in-directory #f (λ (path) (not (equal? path (string->path ".git")))))]
+                     #:when (file-exists? path))
+            (cons path (file->string path)))))
+
+  (for ([(way answer) (hash "cancelled" 2 "closed" #f)])
+    (test-case (format "clean up changes nothing when ~a" way)
+      (call-with-changes
+       (λ ()
+         (define panel (open-panel))
+         (define before (snapshot))
+         (define listed (length (files-in panel)))
+         (check-equal? (length (dialogs-during (λ () (press "clean up" panel)) #:answer answer)) 1)
+         (check-equal? (snapshot) before)
+         (check-equal? (length (files-in panel)) listed)))))
+
+  (test-case "clean up lists what it removes and removes nothing else"
+    (call-with-changes
+     (λ ()
+       (define panel (open-panel))
+       (match-define (list (dialog title message buttons style))
+         (dialogs-during (λ () (press "clean up" panel)) #:answer 1))
+       (check-equal? title "Clean Up")
+       (check-equal? buttons '("clean up" "cancel" #f))
+       (check-not-false (member 'default=2 style))
+       (match-define (list* _ _ "" files) (string-split message "\n" #:trim? #f))
+       (check-equal? (sort files string<?)
+                     '(".gitignore" "deleted" "folder/untracked" "modified" "renamed-to" "staged"))
+       (for ([name '("modified" "staged" "deleted" "renamed-from")])
+         (check-equal? (file->string name) name))
+       (check-false (file-exists? "renamed-to"))
+       (check-false (directory-exists? "folder"))
+       (check-true (directory-exists? "nested"))
+       (check-true (file-exists? "ignored"))
+       (check-equal? (map (λ (file) (get-field filename file)) (files-in panel))
+                     '("ignored" "nested/")))))
+
+  (test-case "clean up does not ask when there is nothing to remove"
+    (call-with-repository
+     (λ ()
+       (git "init" "nested")
+       (define panel (open-panel))
+       (check-equal? (dialogs-during (λ () (press "clean up" panel))) '())
+       (check-true (directory-exists? "nested")))))
+
+  (test-case "clean up shows git's reason when it fails"
+    (call-with-changes
+     (λ ()
+       (define panel (open-panel))
+       (display-to-file "" ".git/index.lock")
+       (match-define (list _ (dialog title message _ _))
+         (dialogs-during (λ () (press "clean up" panel)) #:answer 1))
+       (check-equal? title "Clean Up Failed")
+       (check-regexp-match #rx"index.lock" message)
+       (check-equal? (file->string "modified") "changed"))))
 
   (define (message-editor-of panel)
     (send (first (send panel get-children)) get-editor))
