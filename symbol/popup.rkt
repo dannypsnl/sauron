@@ -251,6 +251,11 @@
   (define (shown editor)
     (for/list ([s (in-list (send editor popup-symbols))])
       (string-append (symbol-text s) " " (symbol-name s))))
+  (define (size editor)
+    (define-values (w h) (values (box 0) (box 0)))
+    (send editor get-extent w h)
+    (list (unbox w) (unbox h)))
+
   (test-case "typing after a backslash narrows the list"
     (define editor (after-typing "(f \\gam"))
     (check-equal? (shown editor) '("γ gamma" "Γ Gamma"))
@@ -328,4 +333,42 @@
     (define editor (open-editor "(f \\al)"))
     (send editor set-position (string-length "(f \\a"))
     (press! editor 'right)
-    (check-equal? (shown editor) '())))
+    (check-equal? (shown editor) '()))
+
+  (define (in-view? editor)
+    (define-values (left top right bottom) (send editor popup-bounds))
+    (match-define (list width height) (size editor))
+    (and (<= 0 left right (min 400 width)) (<= 0 top bottom (min 300 height))))
+
+  (test-case "the whole list is visible, wherever the name is"
+    (for ([code (in-list (list ""
+                               "(f)\n"
+                               (make-string 45 #\x)
+                               (string-append* (make-list 12 "(f)\n"))))])
+      (with-check-info (['code code])
+        (define editor (after-typing "\\" code))
+        (check-true (in-view? editor))
+        (for ([_ 20])
+          (press! editor 'down)
+          (check-true (in-view? editor))))))
+
+  (test-case "closing the list gives back the space it took"
+    (for ([close (list '(escape) '(left) '(#\backspace #\backspace #\backspace))])
+      (define editor (open-editor "(f)\n"))
+      (define before (size editor))
+      (type! editor "\\al")
+      (check-not-equal? (size editor) before)
+      (apply press! editor close)
+      (when (equal? (code-in editor) "(f)\n")
+        (check-equal? (size editor) before))
+      (define-values (_left _top right bottom) (send editor get-padding))
+      (check-equal? (list right bottom) '(0.0 0.0))))
+
+  (test-case "clicking a symbol inserts it"
+    (define editor (after-typing "(f \\gam"))
+    (define-values (left top _right bottom) (send editor popup-bounds))
+    (define x (exact-round (+ left 10)))
+    (define last-row-y (exact-round (- bottom 10)))
+    (send editor on-event
+          (new mouse-event% [event-type 'left-down] [left-down #t] [x x] [y last-row-y]))
+    (check-equal? (code-in editor) "(f Γ")))
