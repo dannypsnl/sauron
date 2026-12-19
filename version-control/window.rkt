@@ -47,7 +47,7 @@
 (define version-control-frame%
   (class frame%
     (init-field [open-file handler:edit-file])
-    (super-new [label "Version Control"] [width 1000] [height 640])
+    (super-new [label "Version Control"] [width 1000] [height 640] [style '(fullscreen-aux)])
     (inherit show iconize is-iconized? change-children)
 
     (define painter #f)
@@ -202,6 +202,54 @@
     (set! window (new version-control-frame%))
     (send window center))
   (send window open! direction))
+
+(module+ main
+  (require sauron/version-control/dialog
+           sauron/version-control/test-repository)
+  (define ask (current-message-box))
+  (define (put name . lines)
+    (make-parent-directory* name)
+    (display-lines-to-file lines name #:exists 'truncate))
+  (define (functions count)
+    (for/list ([i count]) (format "(define (function-~a x) (+ x ~a))" i i)))
+
+  (define (start-project)
+    (put "main.rkt" "#lang racket" "" "(define (greet name)" "  (printf \"hi ~a\\n\" name))" "" "(greet \"world\")")
+    (put "src/shapes.rkt" "#lang racket" "(define (area width height)" "  (+ width height))")
+    (put "old-name.txt" "one" "two" "three" "four")
+    (put "notes.txt" "buy milk" "call home")
+    (put "unused.txt" "nobody reads this")
+    (git "add" ".")
+    (git "commit" "-m" "start the project")
+    (git "push" "origin" "main"))
+  (define (change-project)
+    (put "main.rkt" "#lang racket" "" "(define (greet name)" "  (printf \"你好 ~a 🎉\\n\" name))" "" "(greet \"world\")" "(greet \"臺灣\")")
+    (put "src/shapes.rkt" "#lang racket" "(define (area width height)" "  (* width height))")
+    (git "mv" "old-name.txt" "new-name.txt")
+    (git "rm" "unused.txt")
+    (put "notes.txt" "buy milk and eggs" "call home")
+    (git "add" "notes.txt")
+    (put "notes.txt" "buy milk and eggs" "call home" "water the plants")
+    (put "it's new 中文.txt" "新的檔案")
+    (apply put "long.rkt" "#lang racket" (functions 10000)))
+
+  (call-with-clone
+   (λ ()
+     (start-project)
+     (parameterize ([current-directory "../colleague"])
+       (git "pull" "origin" "main")
+       (commit-file "from-a-colleague.txt")
+       (git "push" "origin" "main"))
+     (commit-file "from-me.txt")
+     (git "fetch")
+     (change-project)
+     (parameterize ([current-message-box ask])
+       (show-version-control)
+       (let wait ()
+         (when (ormap (λ (w) (send w is-shown?)) (get-top-level-windows))
+           (sleep/yield 0.2)
+           (wait))))))
+  (exit))
 
 (module+ test
   (require rackunit
