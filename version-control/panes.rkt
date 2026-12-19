@@ -31,7 +31,7 @@
       (set!-values (type width height) (values new-type new-width new-height))
       (scroll-to! scroll)
       (settle! now)
-      (view))
+      (cons (fill 0 0 width height 0 'background) (view)))
 
     (define/private (furthest)
       (define-values (viewport content) (viewport+content))
@@ -259,6 +259,11 @@
         (click! pane 'all)
         (settle! model)
         (check-equal? (staged-files) '("a" "b" "c")))))
+
+  (test-case "all of a pane is painted over"
+    (call-with-files '("a")
+      (λ (model pane)
+        (check-equal? (first (draw! pane 300 200)) (fill 0 0 300 200 0 'background)))))
 
   (test-case "releasing elsewhere cancels a click"
     (call-with-files '("a" "b")
