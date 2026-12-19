@@ -101,7 +101,7 @@
       (define (current-painter) painter)
       (set! changes-canvas
             (make-pane-canvas content changes-pane current-painter #:on-error give-up!
-                              #:on-double-click (λ (x y) (when (send changes-pane change-at x y) (open-selected!)))
+                              #:on-double-click (λ (_x _y) (when (row? (get-field pressed changes-pane)) (open-selected!)))
                               #:on-right-click show-menu!))
       (set! footer-canvas (make-pane-canvas content footer-pane current-painter #:on-error give-up!))
       (set! page-canvas (make-pane-canvas content page-pane current-painter #:on-error give-up!))
@@ -206,6 +206,7 @@
 (module+ test
   (require rackunit
            racket/runtime-path
+           sauron/version-control/layout
            "test-repository.rkt")
 
   (define opened '())
@@ -263,6 +264,29 @@
         (check-equal? (map file-name-from-path opened) (list (string->path "b")))
         (delete-file "b")
         (press! frame #\return)
+        (check-equal? (length opened) 1))))
+
+  (test-case "a double click on a file opens it, on its checkbox it does not"
+    (call-with-window '("a" "b")
+      (λ (frame model message)
+        (send frame reflow-container)
+        (define canvas (first (send (first (send frame get-children)) get-children)))
+        (define pane (get-field pane canvas))
+        (define type (send (send frame get-painter) get-type))
+        (define (double-click! wanted?)
+          (define spot
+            (for*/first ([item (send pane items type 360 400 0)] #:when (clip? item)
+                         [inner (clip-items item)] #:when (and (target? inner) (wanted? (target-value inner))))
+              inner))
+          (for* ([_ 2] [kind '(left-down left-up)])
+            (send canvas on-event
+                  (new mouse-event% [event-type kind]
+                       [x (exact-round (+ (target-x spot) (/ (target-width spot) 2)))]
+                       [y (exact-round (+ (target-y spot) 5))]))))
+        (double-click! tick?)
+        (settle! frame)
+        (check-equal? opened '())
+        (double-click! row?)
         (check-equal? (length opened) 1))))
 
   (test-case "keys typed into the message do not act on the list"
