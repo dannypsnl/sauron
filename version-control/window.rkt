@@ -1,7 +1,6 @@
 #lang racket/gui
 
-(provide show-version-control
-         version-control-frame%)
+(provide show-version-control)
 
 (require framework
          racket/lazy-require

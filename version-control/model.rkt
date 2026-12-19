@@ -213,8 +213,7 @@
                                 [(eq? kind 'added) "The file will be deleted."]
                                 [renamed-from (format "It will be ~a again, changes to it will be lost." renamed-from)]
                                 [else "Its changes will be lost."]))
-                      "Discard"
-                      #:style '(default=2 caution))
+                      "Discard")
         (change-index! "Discard failed" (λ (root) (discard! root changed)))))
 
     (define/public (ask-discard-all!)
@@ -227,8 +226,7 @@
                                      (format "~a will be reverted or deleted. This cannot be undone.\n\n~a"
                                              (counted (length files) "file")
                                              (named files))
-                                     "Discard All"
-                                     #:style '(default=2 caution)))
+                                     "Discard All"))
                   (change-index! "Discard failed" discard-all!)))
               (failing-with "Discard failed")))
 

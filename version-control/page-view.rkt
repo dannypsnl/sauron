@@ -1,8 +1,7 @@
 #lang racket/base
 
 (provide page-view
-         page-extent
-         page-row-height)
+         page-extent)
 
 (require racket/list
          racket/match
