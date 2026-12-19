@@ -18,7 +18,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  ;;; refactor
  @item{@litchar{c+r} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
- @item{@litchar{c+b} or @litchar{<click>} jump to definition if cursor is on a reference/binding; open a list-box to let you pick a reference if cursor is on a definition}
+ @item{@litchar{c+b} or @litchar{<click>} jump to definition if cursor is on a reference/binding; open the @secref["references"] window if cursor is on a definition}
  @item{@litchar{c+s+b} jump back to previous position}
  ;;; open document
  @item{@litchar{c+d} open documentation}
@@ -35,6 +35,20 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
 @section{Editor}
 
 Editor can auto formatting your racket file.
+
+@section[#:tag "references"]{References}
+
+@litchar{c+b} on a definition opens a window with the references to it. The left side lists them by file with their line numbers, the right side previews the selected one.
+
+@itemlist[
+ @item{@litchar{<up>}/@litchar{<down>} select a reference and preview it}
+ @item{@litchar{<enter>} or double click jump to it, the window stays open}
+ @item{@litchar{<esc>} close the window}
+ ]
+
+The next @litchar{c+b} refills the same window. The definition itself is not listed.
+
+References come from the last analysis of the saved files. If a file has changed since, a reference is shown where its line is now; when the line itself has changed, its text is dimmed and the preview says so. While the project is still being analyzed, the title tells how many files are left.
 
 @section{Panel: REPL}
 
