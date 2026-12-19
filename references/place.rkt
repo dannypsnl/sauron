@@ -44,7 +44,8 @@
     (define queued? #f)
     (match-define (list x y width height divider) (preferences:get place-key))
     (define on-screen? (and x (reachable? x y width (current-screens))))
-    (super-new [x (and on-screen? x)] [y (and on-screen? y)] [width width] [height height])
+    (super-new [x (and on-screen? x)] [y (and on-screen? y)] [width width] [height height]
+               [style '(fullscreen-aux)])
     (inherit is-shown? is-fullscreened? get-x get-y get-width get-height center)
     (unless on-screen? (center))
 

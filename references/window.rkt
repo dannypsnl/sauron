@@ -103,6 +103,83 @@
         '()
         "Not analyzed yet, try again in a moment"))
 
+(module+ main
+  (require compiler/module-suffix
+           "../test-preferences.rkt")
+  (isolate-preferences!)
+  (define project (normalize-path (make-temporary-directory "shapes~a")))
+  (void (plumber-add-flush! (current-plumber)
+                            (λ (_) (delete-directory/files project #:must-exist? #f))))
+  (preferences:set-default 'current-project (path->string project) path-string?)
+
+  (define (project-file name . lines)
+    (define path (build-path project name))
+    (display-lines-to-file lines path)
+    path)
+  (define shapes
+    (project-file "shapes.rkt"
+                  "#lang racket/base"
+                  "(provide area scale)"
+                  ""
+                  "(define (area width height)"
+                  "  (* width height))"
+                  ""
+                  "(define (scale factor width height)"
+                  "  (area (* factor width) (* factor height)))"))
+  (define files
+    (list shapes
+          (project-file "garden.rkt"
+                        "#lang racket/base"
+                        "(require \"shapes.rkt\")"
+                        ""
+                        "(define lawn (area 12 8))"
+                        "(define pond (scale 1/2 4 6))"
+                        "(define (path-area area) (+ area 1))"
+                        "(printf \"to mow: ~a\\n\" (- lawn pond (area 1 8)))")
+          (project-file "房間.rkt"
+                        "#lang racket/base"
+                        "(require \"shapes.rkt\")"
+                        ""
+                        "(define 客廳 (area 5 4))"
+                        "(printf \"客廳 ~a，陽台 ~a\\n\" 客廳 (area 3 1))")))
+
+  (define how-to "Put the cursor on area or scale where it is defined and press cmd+b")
+  (define editor-frame%
+    (class frame:text%
+      (inherit get-area-container get-editor)
+      (super-new [width 620] [height 360])
+      (define hint (new message% [parent (get-area-container)] [label how-to] [auto-resize #t]))
+      (send (get-area-container) change-children (λ (children) (cons hint (remq hint children))))
+      (define/override (get-editor%) racket:text%)
+      (define/public (find-matching-tab _path) this)
+      (define/public (get-defs) (get-editor))
+      (define/override (on-subwindow-char receiver event)
+        (define command? (if (eq? (system-type 'os) 'macosx)
+                             (send event get-meta-down)
+                             (send event get-control-down)))
+        (cond
+          [(and command? (eqv? (send event get-key-code) #\b))
+           (define path (normalize-path (send (get-editor) get-filename)))
+           (define id (get-def path (send (get-editor) get-start-position)))
+           (send hint set-label (if id how-to "This is not a definition, DrRacket would jump to it"))
+           (when id (show-references path id))
+           #t]
+          [else (super on-subwindow-char receiver event)]))))
+
+  (define frame (new editor-frame% [filename shapes]))
+  (define definitions (send frame get-editor))
+  (handler:insert-format-handler "racket"
+                                 (λ (path) (regexp-match? (get-module-suffix-regexp) path))
+                                 (λ (path)
+                                   (send definitions load-file path)
+                                   (send frame set-label (path->string (file-name-from-path path)))
+                                   (send frame show #t)
+                                   frame))
+  (for-each await-record files)
+  (send definitions set-position
+        (caar (regexp-match-positions #rx"area width" (send definitions get-text))))
+  (send frame show #t))
+
 (module+ test
   (require rackunit
            "../test-preferences.rkt")
