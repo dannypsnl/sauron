@@ -4,6 +4,7 @@
          sauron/theme
          sauron/cmd/execute
          sauron/version-control/parse-git
+         sauron/version-control/dialog
          sauron/log)
 
 (provide version-control%)
@@ -24,8 +25,10 @@
         (define/override (on-char e)
           (match (send e get-key-code)
             [#\return #:when (send e get-meta-down)
-             (run (list "git" "commit" "-m" (get-text)))
-             (erase)
+             (define committed (run (list "git" "commit" "-m" (get-text))))
+             (if (result-succeeded? committed)
+                 (erase)
+                 (show-failure "Commit Failed" committed))
              ;;; after commit, we need to refresh files
              ; it's ok to commit without any ready files, in this case, all files be removed and added back later
              (for ([f (send files-zone get-children)])
@@ -165,8 +168,11 @@
         (append-map files-in
                     (if (is-a? panel area-container<%>) (send panel get-children) '()))))
 
+  (define (message-editor-of panel)
+    (send (first (send panel get-children)) get-editor))
+
   (define (commit-with panel message)
-    (define editor (send (first (send panel get-children)) get-editor))
+    (define editor (message-editor-of panel))
     (send editor insert message)
     (send editor on-char (new key-event% [key-code #\return] [meta-down #t])))
 
@@ -182,6 +188,46 @@
          (commit-with (open-panel) message)
          (check-equal? (string-trim (git "log" "--format=%B")) message)
          (check-false (file-exists? "injected"))))))
+
+  (define (refuse-commits-with-hook)
+    (define hook (build-path ".git" "hooks" "pre-commit"))
+    (make-parent-directory* hook)
+    (display-to-file "#!/bin/sh\necho refused by the hook >&2\nexit 1\n" hook #:exists 'truncate)
+    (file-or-directory-permissions hook #o755))
+
+  (define (check-failed-commit #:reason reason #:after prepare)
+    (call-with-repository
+     (λ ()
+       (display-to-file "" "a.txt")
+       (git "add" "a.txt")
+       (prepare)
+       (define panel (open-panel))
+       (define dialogs (dialogs-during (λ () (commit-with panel "my message"))))
+       (check-equal? (send (message-editor-of panel) get-text) "my message")
+       (check-equal? (map dialog-title dialogs) '("Commit Failed"))
+       (check-regexp-match reason (dialog-message (first dialogs)))
+       (check-equal? (git "rev-list" "--all") ""))))
+
+  (test-case "the message is kept when nothing is staged"
+    (check-failed-commit #:after (λ () (git "reset"))
+                         #:reason #rx"nothing added to commit"))
+  (test-case "the message is kept when a hook refuses"
+    (check-failed-commit #:after refuse-commits-with-hook
+                         #:reason #rx"refused by the hook"))
+  (test-case "the message is kept without an identity"
+    (check-failed-commit #:after (λ ()
+                                   (git "config" "--global" "--unset" "user.email")
+                                   (git "config" "--global" "user.useConfigOnly" "true"))
+                         #:reason #rx"no email was given"))
+  (test-case "the message is cleared once committed"
+    (call-with-repository
+     (λ ()
+       (display-to-file "" "a.txt")
+       (git "add" "a.txt")
+       (define panel (open-panel))
+       (commit-with panel "my message")
+       (check-equal? (send (message-editor-of panel) get-text) "")
+       (check-equal? (files-in panel) '()))))
 
   (for ([name '("plain.txt" "two words.txt" "it's.txt" "中文.txt" "$(touch injected).txt")])
     (test-case (format "a file can be selected and unselected: ~a" name)

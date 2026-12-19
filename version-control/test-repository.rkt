@@ -1,9 +1,12 @@
 #lang racket/gui
 
 (provide git
-         call-with-repository)
+         call-with-repository
+         (struct-out dialog)
+         dialogs-during)
 
-(require framework)
+(require framework
+         sauron/version-control/dialog)
 
 (define (git . arguments)
   (define output (open-output-string))
@@ -20,12 +23,14 @@
                   (environment-variables-copy (current-environment-variables))]
                  [preferences:low-level-get-preference (λ (name [default (λ () #f)]) (default))]
                  [preferences:low-level-put-preferences void]
-                 [preferences:current-layer (preferences:new-layer (preferences:current-layer))])
+                 [preferences:current-layer (preferences:new-layer (preferences:current-layer))]
+                 [current-message-box (λ arguments (error 'dialog "unexpected: ~s" arguments))])
     (preferences:set-default 'current-project repository path-string?)
     (unless (equal? (preferences:get 'current-project) repository)
       (error 'call-with-repository "refusing to run git outside of the temporary repository"))
     (putenv "GIT_CONFIG_GLOBAL" (path->string (build-path repository ".git" "isolated-config")))
     (putenv "GIT_CONFIG_NOSYSTEM" "1")
+    (putenv "LC_ALL" "C")
     (git "init")
     (git "config" "--global" "user.name" "sauron")
     (git "config" "--global" "user.email" "sauron@example.com")
@@ -33,3 +38,14 @@
      void
      use
      (λ () (delete-directory/files repository)))))
+
+(struct dialog (title message buttons style) #:transparent)
+
+(define (dialogs-during use #:answer [answer #f])
+  (define shown '())
+  (parameterize ([current-message-box
+                  (λ (title message button1 button2 button3 parent style)
+                    (set! shown (cons (dialog title message (list button1 button2 button3) style) shown))
+                    answer)])
+    (use))
+  (reverse shown))

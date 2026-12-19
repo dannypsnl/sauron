@@ -52,7 +52,7 @@ You can use @litchar{c+k} open version control panel, once open the panel, it ha
 
 @subsection{commit message editor}
 
-You can type commit message in this editor, use c+<enter> to commit all ready files.
+You can type commit message in this editor, use c+<enter> to commit all ready files. If the commit fails, git's reason is shown and the message is kept.
 
 @subsection{Changed files}
 
