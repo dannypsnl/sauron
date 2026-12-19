@@ -95,7 +95,7 @@
                              [height 600] [width 600]))
          (new list-box% [parent tmp-frame]
            [label "template"]
-           [choices project-templates]
+           [choices (fetch-project-templates)]
            [callback
             (λ (template-selection event)
               (define evt-type (send event get-event-type))
