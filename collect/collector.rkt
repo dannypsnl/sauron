@@ -8,6 +8,7 @@
          data/interval-map
          try-catch-finally
          "record.rkt"
+         "source.rkt"
          "../log.rkt")
 
 (struct arrow (binder reference))
@@ -86,13 +87,11 @@
     (super-new)))
 
 (define (collect-from path ns)
-  (define text (new text%))
-  (send text load-file path)
-  (define content (send text get-text))
-  (define collector (new collector% [src path] [text content]))
+  (define text (source-text path))
+  (define collector (new collector% [src path] [text text]))
   (define-values (src-dir file dir?) (split-path path))
   (log:info "collect-from path: ~a" path)
-  (define in (open-input-string content))
+  (define in (open-input-string text))
   (port-count-lines! in)
 
   (try (define-values (add-syntax done) (make-traversal ns src-dir))
