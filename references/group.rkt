@@ -49,8 +49,11 @@
 (define (place-in r current)
   ((relocator (reference-analyzed r) current) (reference-start r) (reference-end r)))
 
+(define most-shown-characters 500)
 (define (one-line text)
-  (string-replace (string-trim text) "\t" " "))
+  (define trimmed (string-trim text))
+  (string-replace (substring trimmed 0 (min most-shown-characters (string-length trimmed)))
+                  "\t" " "))
 
 (define (name-in-project path project)
   (define relative
