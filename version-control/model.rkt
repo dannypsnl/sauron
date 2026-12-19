@@ -26,21 +26,21 @@
     (define selected #f)
     (define selected-diff #f)
     (define shown 'diff)
+    (define awaited-direction #f)
     (define steps-taken 0)
     (define last-failure #f)
     (define local-activity #f)
     (define remote-activity #f)
-    (define closed? #f)
     (define unfinished 0)
     (define latest-refresh #f)
     (define latest-diff #f)
 
     (define/public (get-repository) current)
     (define/public (get-selected) selected)
+    (define/public (get-shown) shown)
     (define/public (get-activity) (or remote-activity local-activity))
     (define/public (get-failure) (and last-failure (failure-title last-failure)))
     (define/public (idle?) (zero? unfinished))
-    (define/public (close!) (set! closed? #t))
     (define/public (changes) (if current (repository-changes current) '()))
 
     (define (start-worker)
@@ -60,9 +60,8 @@
              (λ () (succeed answer))))
          (post (λ ()
                  (set! unfinished (sub1 unfinished))
-                 (unless closed?
-                   (deliver)
-                   (on-change)))))))
+                 (deliver)
+                 (on-change))))))
 
     (define/public (refresh!)
       (define directory (preferences:get 'current-project))
@@ -82,6 +81,7 @@
       (set! selected #f)
       (set! selected-diff #f)
       (set! latest-diff #f)
+      (set! awaited-direction #f)
       (set! problem reason))
 
     (define/private (show-repository! answer)
@@ -92,7 +92,9 @@
       (define position (index-of (changes) selected))
       (set! current answer)
       (set! selected (reselected (repository-changes answer) position))
-      (read-selected!))
+      (read-selected!)
+      (when awaited-direction
+        (show-commits! awaited-direction)))
 
     (define/private (reselected listed position)
       (define (same? changed)
@@ -232,6 +234,7 @@
               (failing-with "Discard failed")))
 
     (define/public (show-commits! direction)
+      (set! awaited-direction (if current #f direction))
       (when current
         (set! steps-taken (add1 steps-taken))
         (set! shown direction)
@@ -316,9 +319,11 @@
     (unless (send model idle?)
       (deliver-next!)
       (settle! model)))
-  (define (open-model #:on-change [on-change void])
+  (define (open-model #:at [direction #f])
     (define model
-      (new model% [post (λ (thunk) (async-channel-put posted thunk))] [on-change on-change]))
+      (new model% [post (λ (thunk) (async-channel-put posted thunk))] [on-change void]))
+    (when direction
+      (send model show-commits! direction))
     (send model refresh!)
     (settle! model)
     model)
@@ -398,17 +403,6 @@
         (settle! model)
         (check-false (send model get-selected))
         (check-equal? (page-note (send model current-page)) "Nothing has changed"))))
-
-  (test-case "nothing is shown after closing"
-    (call-with-files '("a")
-      (λ ()
-        (define notified 0)
-        (define model (open-model #:on-change (λ () (set! notified (add1 notified)))))
-        (send model refresh!)
-        (send model close!)
-        (define before notified)
-        (settle! model)
-        (check-equal? notified before))))
 
   (test-case "without a repository the reason is told"
     (call-with-files '()
@@ -565,6 +559,11 @@
         (settle! model)
         (check-equal? (local-subjects) '("add c" "add first"))
         (check-equal? (page-note (send model current-page)) "There is nothing to pull"))))
+
+  (test-case "the commits can be asked for before the repository is read"
+    (call-with-clone #:ahead '("a")
+      (λ ()
+        (check-equal? (texts (open-model #:at 'outgoing)) '("add a")))))
 
   (test-case "a branch that was never pushed can be published"
     (call-with-clone
