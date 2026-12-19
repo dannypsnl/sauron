@@ -4,8 +4,7 @@
          syntax/parse/define
          sauron/jump-to-def
          sauron/collect/api
-         sauron/version-control/pusher
-         sauron/version-control/panel
+         sauron/version-control/window
          sauron/project/manager
          sauron/project/files-viewer)
 
@@ -226,23 +225,9 @@
             (send editor comment-out-selection start end))
         (send editor set-position start)))))
 
-(define vc-open? #f)
-(define frame-<?> #f)
-(cmd/ctrl+ "k"
-           (λ (editor event)
-             (define vc-frame%
-               (class frame%
-                 (super-new [label "Version Control: Commit"] [width 300] [height 600])
-
-                 (define/augment (on-close) (set! vc-open? #f))))
-             (unless vc-open?
-               (set! vc-open? #t)
-               (set! frame-<?> (new vc-frame%))
-               (new version-control% [parent frame-<?>]))
-             (when frame-<?>
-               (send* frame-<?> [center] [show #t]))))
-(cmd/ctrl+ "s:k" (λ (editor event) (make-pusher "push")))
-(cmd/ctrl+ "s:p" (λ (editor event) (make-pusher "pull")))
+(cmd/ctrl+ "k" (λ (editor event) (show-version-control)))
+(cmd/ctrl+ "s:k" (λ (editor event) (show-version-control 'outgoing)))
+(cmd/ctrl+ "s:p" (λ (editor event) (show-version-control 'incoming)))
 
 (cmd/ctrl+ "m"
            (λ (editor event)
