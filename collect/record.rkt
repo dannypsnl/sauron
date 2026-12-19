@@ -14,7 +14,7 @@
 
 (struct record
   (doc
-   defs
-   requires
-   refs)
+    defs
+    requires
+    refs)
   #:transparent)

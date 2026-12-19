@@ -11,9 +11,9 @@
          sauron/project/files-viewer)
 
 (define-syntax-parser cmd/ctrl+
-  [(_ key fn) #'(keybinding (c+ key) fn)])
+                      [(_ key fn) #'(keybinding (c+ key) fn)])
 (define-syntax-parser opt/alt+
-  [(_ key fn) #'(keybinding (o+ key) fn)])
+                      [(_ key fn) #'(keybinding (o+ key) fn)])
 
 (define (c+ key)
   (match (system-type 'os)
@@ -89,11 +89,11 @@
     (define ints (send (send editor get-tab) get-ints))
     (define frame (send (send editor get-tab) get-frame))
     ;; copy the expression over to the interactions window
-    (send editor move/copy-to-edit 
+    (send editor move/copy-to-edit
           ints start end
           (send ints last-position)
           #:try-to-move? #f)
-    
+
     ;; erase any trailing whitespace
     (let loop ()
       (define last-pos (- (send ints last-position) 1))
@@ -102,14 +102,14 @@
         (when (char-whitespace? last-char)
           (send ints delete last-pos (+ last-pos 1))
           (loop))))
-    
+
     ;; put back a single newline
     (send ints insert
           "\n"
           (send ints last-position)
           (send ints last-position))
-    
-    ;; make sure the interactions is visible 
+
+    ;; make sure the interactions is visible
     ;; and run the submitted expression
     (send frame ensure-rep-shown ints)
     (when shift-focus? (send (send ints get-canvas) focus))
@@ -137,17 +137,17 @@
 ;;; c+x cut line if no selection, else cut selection
 (cmd/ctrl+ "x"
            (when-text
-            (λ (editor event)
-              (let* ([s (send editor get-start-position)]
-                     [e (send editor get-end-position)]
-                     [select? (not (= s e))])
-                (unless select?
-                  (let* ([start-line (send editor position-line (send editor get-start-position))]
-                         [end-line (send editor position-line (send editor get-end-position))]
-                         [start (send editor line-start-position start-line)]
-                         [end (send editor line-end-position end-line)])
-                    (send editor set-position start end)))
-                (send-command "cut-clipboard" editor event)))))
+             (λ (editor event)
+               (let* ([s (send editor get-start-position)]
+                      [e (send editor get-end-position)]
+                      [select? (not (= s e))])
+                 (unless select?
+                   (let* ([start-line (send editor position-line (send editor get-start-position))]
+                          [end-line (send editor position-line (send editor get-end-position))]
+                          [start (send editor line-start-position start-line)]
+                          [end (send editor line-end-position end-line)])
+                     (send editor set-position start end)))
+                 (send-command "cut-clipboard" editor event)))))
 ;;; c+b
 ; 1. jump to definition (on a binding/reference)
 ; 2. show references of current definition (on a definition)
@@ -157,12 +157,12 @@
   (define start-pos (send editor get-start-position))
   (cond
     [(and filename (get-def filename start-pos))
-      (define id (get-def filename start-pos))
-      (show-references editor filename id)]
+     (define id (get-def filename start-pos))
+     (show-references editor filename id)]
     [else
-      (and
-        (send-command "Jump to Definition (in Other File)" editor event)
-        (send-command "Jump to Binding Occurrence" editor event))]))
+     (and
+       (send-command "Jump to Definition (in Other File)" editor event)
+       (send-command "Jump to Binding Occurrence" editor event))]))
 (cmd/ctrl+ "b" (when-code-editor jump-to-definition-or-references))
 (cmd/ctrl+ "leftbutton" (when-code-editor jump-to-definition-or-references))
 (cmd/ctrl+ "s:b"
@@ -185,42 +185,42 @@
 ;;; delete whole thing from current position to the start of line
 (cmd/ctrl+ "backspace"
            (when-text
-            (λ (editor event)
-              (define end (send editor get-start-position))
-              (define line (send editor position-line end))
-              (define start (send editor line-start-position line))
-              (send editor delete start end))))
+             (λ (editor event)
+               (define end (send editor get-start-position))
+               (define line (send editor position-line end))
+               (define start (send editor line-start-position line))
+               (send editor delete start end))))
 
 ;;; delete previous sexp
 (opt/alt+
- "backspace"
- (λ (editor event)
-   (if (sexp-navigable? editor)
-       (let* ([cur-pos (send editor get-start-position)]
-              [pre-sexp-pos (send editor get-backward-sexp cur-pos)])
-         ; ensure pre-sexp existed
-         (when pre-sexp-pos
-           (send editor delete pre-sexp-pos cur-pos)))
-       (send (if (object-method-arity-includes? editor 'get-editor 0) (send editor get-editor) editor)
-             delete
-             'start))))
+  "backspace"
+  (λ (editor event)
+    (if (sexp-navigable? editor)
+        (let* ([cur-pos (send editor get-start-position)]
+               [pre-sexp-pos (send editor get-backward-sexp cur-pos)])
+          ; ensure pre-sexp existed
+          (when pre-sexp-pos
+            (send editor delete pre-sexp-pos cur-pos)))
+        (send (if (object-method-arity-includes? editor 'get-editor 0) (send editor get-editor) editor)
+              delete
+              'start))))
 
 ;;; comment/uncomment selected text, if no selected text, target is current line
 (cmd/ctrl+
- "semicolon"
- (when-code-editor
-  (λ (editor event)
-    ; NOTE: get-start-position and get-end-position would have same value when no selected text
-    ; following code comment all lines of selected text(or automatically select cursor line)
-    (let* ([start-line (send editor position-line (send editor get-start-position))]
-           [end-line (send editor position-line (send editor get-end-position))]
-           [start (send editor line-start-position start-line)]
-           [end (send editor line-end-position end-line)]
-           [selected-text (send editor get-text start end)])
-      (if (string-contains? selected-text ";")
-          (send editor uncomment-selection start end)
-          (send editor comment-out-selection start end))
-      (send editor set-position start)))))
+  "semicolon"
+  (when-code-editor
+    (λ (editor event)
+      ; NOTE: get-start-position and get-end-position would have same value when no selected text
+      ; following code comment all lines of selected text(or automatically select cursor line)
+      (let* ([start-line (send editor position-line (send editor get-start-position))]
+             [end-line (send editor position-line (send editor get-end-position))]
+             [start (send editor line-start-position start-line)]
+             [end (send editor line-end-position end-line)]
+             [selected-text (send editor get-text start end)])
+        (if (string-contains? selected-text ";")
+            (send editor uncomment-selection start end)
+            (send editor comment-out-selection start end))
+        (send editor set-position start)))))
 
 (define vc-open? #f)
 (define frame-<?> #f)
@@ -245,21 +245,21 @@
              (define frame (receiver-frame editor))
              (define manager
                (new project-manager%
-                    [label "select a project"]
-                    [on-select (λ (path)
-                                 (preferences:set 'current-project path)
-                                 (when frame (files-viewer-change-directory! frame path)))]))
+                 [label "select a project"]
+                 [on-select (λ (path)
+                              (preferences:set 'current-project path)
+                              (when frame (files-viewer-change-directory! frame path)))]))
              (send manager run)))
 
 (cmd/ctrl+ "d"
            (when-code-editor
-            (λ (editor event)
-              (define filename-<?> (send editor get-filename))
-              (when filename-<?>
-                ;;; FIXME: this should also works for untitled file
-                (define doc-page-<?> (get-doc filename-<?> (send editor get-start-position)))
-                (when doc-page-<?>
-                  (send-url doc-page-<?> #f))))))
+             (λ (editor event)
+               (define filename-<?> (send editor get-filename))
+               (when filename-<?>
+                 ;;; FIXME: this should also works for untitled file
+                 (define doc-page-<?> (get-doc filename-<?> (send editor get-start-position)))
+                 (when doc-page-<?>
+                   (send-url doc-page-<?> #f))))))
 
 (keybinding "(" (λ (editor event) (send-command "insert-()-pair" editor event)))
 (keybinding "[" (λ (editor event) (send-command "insert-[]-pair" editor event)))
@@ -267,20 +267,20 @@
 (keybinding "\"" (λ (editor event) (send-command "insert-\"\"-pair" editor event)))
 
 (keybinding
- "space"
- (λ (editor event)
-   (when (sexp-navigable? editor)
-     (define end (send editor get-start-position))
-     (define start (send editor get-backward-sexp end))
-     (when start
-       (define to-complete (send editor get-text start end))
-       (when (string-prefix? to-complete "\\")
-         ;;; select previous sexp
-         (send editor set-position start end)
-         ;;; replace it with new text
-         (send editor
-               insert
-               (hash-ref latex-complete (string-trim to-complete "\\" #:right? #f) to-complete)))))
-   (send (if (object-method-arity-includes? editor 'get-editor 0) (send editor get-editor) editor)
-         insert
-         " ")))
+  "space"
+  (λ (editor event)
+    (when (sexp-navigable? editor)
+      (define end (send editor get-start-position))
+      (define start (send editor get-backward-sexp end))
+      (when start
+        (define to-complete (send editor get-text start end))
+        (when (string-prefix? to-complete "\\")
+          ;;; select previous sexp
+          (send editor set-position start end)
+          ;;; replace it with new text
+          (send editor
+                insert
+                (hash-ref latex-complete (string-trim to-complete "\\" #:right? #f) to-complete)))))
+    (send (if (object-method-arity-includes? editor 'get-editor 0) (send editor get-editor) editor)
+          insert
+          " ")))

@@ -51,14 +51,14 @@
       [else
        (define old-workspaces (preferences:get 'files-viewer:workspaces))
        (dynamic-wind
-        void
-        (λ ()
-          (preferences:set 'files-viewer:workspaces
-                           (append old-workspaces
-                                   (list (list (format "sauron:~a" dir)
-                                               (path->string (path->complete-path dir))))))
-          (fire-workspace! (length old-workspaces)))
-        (λ () (preferences:set 'files-viewer:workspaces old-workspaces)))])))
+         void
+         (λ ()
+           (preferences:set 'files-viewer:workspaces
+                            (append old-workspaces
+                                    (list (list (format "sauron:~a" dir)
+                                                (path->string (path->complete-path dir))))))
+           (fire-workspace! (length old-workspaces)))
+         (λ () (preferences:set 'files-viewer:workspaces old-workspaces)))])))
 
 ;;; toggle-files-viewer! : frame -> void
 ; fire files-viewer's "Show/Hide the File Manager" item in the View menu
@@ -75,28 +75,28 @@
     (define popup (get-field my-popup-menu dl))
     (new separator-menu-item% [parent popup])
     (new menu-item% [parent popup]
-         [label "Rename (update requires)"]
-         [callback
-          (λ (c e)
-            (define item (send dl get-selected))
-            (define old-path (and item (send item user-data)))
-            (cond
-              [(not old-path) (message-box "Error" "no file or directory to rename.")]
-              [else
-               (define name (get-text-from-user "Rename" "new name for selected path?" frame (basename old-path)))
-               (when (and name (not (string=? name "")))
-                 (define new-path (simplify-path (build-path old-path 'up name)))
-                 (auto-rename (or (preferences:get 'current-project) (path-only old-path))
-                              frame old-path new-path)
-                 (send dl update-files!))]))])
+      [label "Rename (update requires)"]
+      [callback
+       (λ (c e)
+         (define item (send dl get-selected))
+         (define old-path (and item (send item user-data)))
+         (cond
+           [(not old-path) (message-box "Error" "no file or directory to rename.")]
+           [else
+            (define name (get-text-from-user "Rename" "new name for selected path?" frame (basename old-path)))
+            (when (and name (not (string=? name "")))
+              (define new-path (simplify-path (build-path old-path 'up name)))
+              (auto-rename (or (preferences:get 'current-project) (path-only old-path))
+                           frame old-path new-path)
+              (send dl update-files!))]))])
     (new menu-item% [parent popup]
-         [label "Set as current project"]
-         [callback
-          (λ (c e)
-            (define item (send dl get-selected))
-            (define p (and item (send item user-data)))
-            (define dir (if (and p (directory-exists? p)) p (preferences:get 'files-viewer:directory)))
-            (preferences:set 'current-project (path->string (path->complete-path dir))))])
+      [label "Set as current project"]
+      [callback
+       (λ (c e)
+         (define item (send dl get-selected))
+         (define p (and item (send item user-data)))
+         (define dir (if (and p (directory-exists? p)) p (preferences:get 'files-viewer:directory)))
+         (preferences:set 'current-project (path->string (path->complete-path dir))))])
     (void)))
 
 ;;; project-root : path -> (or path #f)
@@ -127,10 +127,10 @@
 ; when files-viewer moves out of the current project into another one, make that one current
 (define (follow-files-viewer-directory!)
   (preferences:add-callback
-   'files-viewer:directory
-   (λ (_ dir)
-     (define current (preferences:get 'current-project))
-     (unless (and (path-string? dir) current (inside? dir current))
-       (define root (and (path-string? dir) (directory-exists? dir) (project-root dir)))
-       (when root
-         (preferences:set 'current-project (path->string root)))))))
+    'files-viewer:directory
+    (λ (_ dir)
+      (define current (preferences:get 'current-project))
+      (unless (and (path-string? dir) current (inside? dir current))
+        (define root (and (path-string? dir) (directory-exists? dir) (project-root dir)))
+        (when root
+          (preferences:set 'current-project (path->string root)))))))

@@ -40,7 +40,7 @@
           (cond
             [url-tag (struct-copy url path-url [fragment url-tag])]
             [definition-tag (struct-copy url path-url
-                                         [fragment (def-tag->html-anchor-tag definition-tag)])]
+                              [fragment (def-tag->html-anchor-tag definition-tag)])]
             [else path-url]))
         (interval-map-set! doc start end (url->string link+tag))))
 

@@ -68,10 +68,10 @@
 
 (define (update path)
   (locked
-   (cond
-     [(hash-ref running path #f) (hash-set! rerun path #t)]
-     [(hash-ref queued path #f) (void)]
-     [else (enqueue!/locked path 'normal)])))
+    (cond
+      [(hash-ref running path #f) (hash-set! rerun path #t)]
+      [(hash-ref queued path #f) (void)]
+      [else (enqueue!/locked path 'normal)])))
 
 (define (demand!/locked path)
   (unless (or (hash-ref running path #f)
@@ -80,11 +80,11 @@
 
 (define (forget path)
   (locked
-   (hash-remove! queued path)
-   (hash-remove! rerun path)
-   (hash-update! generations path add1 0)
-   (set-box! store (hash-remove (unbox store) path))
-   (wake!/locked path)))
+    (hash-remove! queued path)
+    (hash-remove! rerun path)
+    (hash-update! generations path add1 0)
+    (set-box! store (hash-remove (unbox store) path))
+    (wake!/locked path)))
 
 (define (wake!/locked path)
   (for ([s (hash-ref waiters path '())])
@@ -94,12 +94,12 @@
 (define (take-job!)
   (semaphore-wait jobs)
   (locked
-   (define path (dequeue! (if (queue-empty? urgent) normal urgent)))
-   (and (hash-ref queued path #f)
-        (begin
-          (hash-remove! queued path)
-          (hash-set! running path #t)
-          (cons path (hash-ref generations path 0))))))
+    (define path (dequeue! (if (queue-empty? urgent) normal urgent)))
+    (and (hash-ref queued path #f)
+         (begin
+           (hash-remove! queued path)
+           (hash-set! running path #t)
+           (cons path (hash-ref generations path 0))))))
 
 (define (run-job! path generation)
   (define rec
@@ -108,13 +108,13 @@
                                  #f)])
       (call-in-project-environment path (λ () (collect-from path (make-base-namespace))))))
   (locked
-   (hash-remove! running path)
-   (when (and rec (= generation (hash-ref generations path 0)))
-     (set-box! store (hash-set (unbox store) path rec)))
-   (wake!/locked path)
-   (when (hash-ref rerun path #f)
-     (hash-remove! rerun path)
-     (enqueue!/locked path 'normal))))
+    (hash-remove! running path)
+    (when (and rec (= generation (hash-ref generations path 0)))
+      (set-box! store (hash-set (unbox store) path rec)))
+    (wake!/locked path)
+    (when (hash-ref rerun path #f)
+      (hash-remove! rerun path)
+      (enqueue!/locked path 'normal))))
 
 (define (work-loop)
   (match (take-job!)
@@ -125,11 +125,11 @@
 (define (await-record path)
   (define pending
     (locked
-     (and (not (hash-ref (unbox store) path #f))
-          (let ([s (make-semaphore 0)])
-            (hash-update! waiters path (λ (ss) (cons s ss)) '())
-            (demand!/locked path)
-            s))))
+      (and (not (hash-ref (unbox store) path #f))
+           (let ([s (make-semaphore 0)])
+             (hash-update! waiters path (λ (ss) (cons s ss)) '())
+             (demand!/locked path)
+             s))))
   (when pending (semaphore-wait pending))
   (hash-ref (unbox store) path #f))
 
@@ -168,23 +168,23 @@
 
      (define _list-box
        (new list-box%
-            [parent references-choice-frame]
-            [label "References:"]
-            [choices choices]
-            [style '(single)]
-            [callback
-             (lambda (lb event)
-               (when (eq? (send event get-event-type) 'list-box-dclick)
-                 (define selection (send lb get-selection))
-                 (when selection
-                   (match-define (list ref-file start end) (list-ref refs selection))
-                   (send references-choice-frame show #f)
-                   (define editor-frame (send+ editor (get-tab) (get-frame)))
-                   (prepare-editor-for editor-frame ref-file)
-                   (send+ editor-frame (get-editor) (set-position start end))
-                   (define line (send editor position-line start))
-                   (define line-sp (send editor line-start-position line))
-                   (log:info "Jump to reference ~a:~a:~a" ref-file line (- start line-sp)))))]))
+         [parent references-choice-frame]
+         [label "References:"]
+         [choices choices]
+         [style '(single)]
+         [callback
+          (lambda (lb event)
+            (when (eq? (send event get-event-type) 'list-box-dclick)
+              (define selection (send lb get-selection))
+              (when selection
+                (match-define (list ref-file start end) (list-ref refs selection))
+                (send references-choice-frame show #f)
+                (define editor-frame (send+ editor (get-tab) (get-frame)))
+                (prepare-editor-for editor-frame ref-file)
+                (send+ editor-frame (get-editor) (set-position start end))
+                (define line (send editor position-line start))
+                (define line-sp (send editor line-start-position line))
+                (log:info "Jump to reference ~a:~a:~a" ref-file line (- start line-sp)))))]))
 
      (send references-choice-frame center)
      (send references-choice-frame show #t)

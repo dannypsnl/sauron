@@ -21,21 +21,21 @@
     (define cache-project-dir #f)
     (define cache-project-watcher #f)
     (preferences:add-callback
-     'current-project
-     (λ (_ proj)
-       (when (path-string? proj)
-         ; the preference can hold a string, e.g. set by files-viewer integration
-         (define new-proj-dir (simplify-path (path->complete-path proj)))
-         (unless (equal? new-proj-dir cache-project-dir)
-           ; stop project watcher if existed
-           (when cache-project-watcher
-             (kill-thread cache-project-watcher))
-           ; reset the project watcher
-           (set! cache-project-watcher (robust-watch new-proj-dir))
-           ; start creating
-           (start-tracking new-proj-dir ignore?)
-           ; reset the project directory cache
-           (set! cache-project-dir new-proj-dir)))))
+      'current-project
+      (λ (_ proj)
+        (when (path-string? proj)
+          ; the preference can hold a string, e.g. set by files-viewer integration
+          (define new-proj-dir (simplify-path (path->complete-path proj)))
+          (unless (equal? new-proj-dir cache-project-dir)
+            ; stop project watcher if existed
+            (when cache-project-watcher
+              (kill-thread cache-project-watcher))
+            ; reset the project watcher
+            (set! cache-project-watcher (robust-watch new-proj-dir))
+            ; start creating
+            (start-tracking new-proj-dir ignore?)
+            ; reset the project directory cache
+            (set! cache-project-dir new-proj-dir)))))
     ;;; listener
     (thread (λ ()
               (let loop ()
