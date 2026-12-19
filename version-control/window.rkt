@@ -205,6 +205,7 @@
 
 (module+ test
   (require rackunit
+           racket/runtime-path
            "test-repository.rkt")
 
   (define opened '())
@@ -235,6 +236,20 @@
                [meta-down (and command? mac?)] [control-down (and command? (not mac?))])))
   (define (message-canvas-of message) (send message get-canvas))
   (define (selected-name model) (change-filename (send model get-selected)))
+
+  (define-runtime-path root "..")
+  (test-case "drracket starts without loading skia, it waits for the first opening"
+    (define here (current-namespace))
+    (parameterize ([current-namespace (make-base-empty-namespace)])
+      (for ([library '(racket/gui framework)])
+        (namespace-attach-module here library))
+      (for ([start (cons (build-path root "shortcut.rkt")
+                         (directory-list (build-path root "tool") #:build? #t))]
+            #:when (path-has-extension? start #".rkt"))
+        (dynamic-require start (void)))
+      (check-true (module-declared? 'sauron/version-control/window #f))
+      (check-false (module-declared? 'skia #f))
+      (check-false (module-declared? 'skia/gpu-gui #f))))
 
   (test-case "the keyboard chooses, stages and opens files"
     (call-with-window '("a" "b" "c")
