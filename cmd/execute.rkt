@@ -6,9 +6,13 @@
          racket/system
          framework/preferences)
 
-(define (run cmd [callback #f] [dir (preferences:get 'current-project)])
+(define (run command [callback #f] [dir (preferences:get 'current-project)])
+  (match-define (cons program arguments) command)
+  (define program-path
+    (or (find-executable-path program)
+        (error 'run "cannot find ~a" program)))
   (parameterize ([current-directory dir])
-    (match-let ([(list out in pid err invoke) (process cmd)])
+    (match-let ([(list out in pid err invoke) (apply process* program-path arguments)])
       (invoke 'wait)
 
       (when callback
@@ -24,4 +28,4 @@
   (parameterize ([preferences:current-layer test-layer])
     (preferences:set-default 'current-project (current-directory) path-string?)
 
-    (check-equal? (run "ls") (void))))
+    (check-equal? (run '("ls")) (void))))

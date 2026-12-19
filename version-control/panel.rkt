@@ -24,7 +24,7 @@
         (define/override (on-char e)
           (match (send e get-key-code)
             [#\return #:when (send e get-meta-down)
-             (run (format "git commit -m '~a'" (get-text)))
+             (run (list "git" "commit" "-m" (get-text)))
              (erase)
              ;;; after commit, we need to refresh files
              ; it's ok to commit without any ready files, in this case, all files be removed and added back later
@@ -60,30 +60,28 @@
       [label "clean up"]
       [callback
        (λ (btn event)
-         (run "git reset --hard")
-         (run "git clean -fd")
+         (run '("git" "reset" "--hard"))
+         (run '("git" "clean" "-fd"))
          (for ([f (send files-zone get-children)])
            (send files-zone delete-child f)))])
 
     (define/public (update-status)
       ; show current status one file one line
-      (run "git status --short --untracked-files=all"
+      (run '("git" "status" "--short" "--untracked-files=all" "-z")
            (λ (out in err)
-             (let loop ([output (read-line out)])
-               (unless (eof-object? output)
-                 (define-values (kind filename) (parse-git-output output))
-                 (new file-object% [parent files-zone]
-                   [filename filename]
-                   [λ-add-to-ready
-                    (λ (this filename)
-                      (log:debug "add ~a to ready" filename)
-                      (run (format "git add ~a" (build-path (preferences:get 'current-project) filename))))]
-                   [λ-remove-from-ready
-                    (λ (this filename)
-                      (log:debug "remove ~a from ready" filename)
-                      (run (format "git reset HEAD ~a" (build-path (preferences:get 'current-project) filename))))]
-                   [status kind])
-                 (loop (read-line out)))))))
+             (for ([output (string-split (port->string out) "\0")])
+               (define-values (kind filename) (parse-git-output output))
+               (new file-object% [parent files-zone]
+                 [filename filename]
+                 [λ-add-to-ready
+                  (λ (this filename)
+                    (log:debug "add ~a to ready" filename)
+                    (run (list "git" "add" (build-path (preferences:get 'current-project) filename))))]
+                 [λ-remove-from-ready
+                  (λ (this filename)
+                    (log:debug "remove ~a from ready" filename)
+                    (run (list "git" "reset" "HEAD" (build-path (preferences:get 'current-project) filename))))]
+                 [status kind])))))
 
     ;;; init
     (update-status)))
@@ -156,6 +154,71 @@
                        [λ-add-to-ready (λ (a b) (error 'remove))]
                        [λ-remove-from-ready (λ (a b) (void))]
                        [status 'ready]))
-    (send ready-fo remove-from-ready)))
+    (send ready-fo remove-from-ready))
 
+  (define (git . arguments)
+    (define output (open-output-string))
+    (parameterize ([current-output-port output]
+                   [current-error-port output])
+      (unless (apply system* (find-executable-path "git") arguments)
+        (error 'git "~a: ~a" arguments (get-output-string output))))
+    (get-output-string output))
 
+  (define (call-with-repository use)
+    (define repository (make-temporary-file "sauron~a" 'directory))
+    (parameterize ([current-directory repository]
+                   [current-environment-variables
+                    (environment-variables-copy (current-environment-variables))]
+                   [preferences:low-level-get-preference (λ (name [default (λ () #f)]) (default))]
+                   [preferences:low-level-put-preferences void]
+                   [preferences:current-layer (preferences:new-layer (preferences:current-layer))])
+      (preferences:set-default 'current-project repository path-string?)
+      (unless (equal? (preferences:get 'current-project) repository)
+        (error 'call-with-repository "refusing to run git outside of the temporary repository"))
+      (putenv "GIT_CONFIG_GLOBAL" (path->string (build-path repository ".git" "isolated-config")))
+      (putenv "GIT_CONFIG_NOSYSTEM" "1")
+      (git "init")
+      (git "config" "--global" "user.name" "sauron")
+      (git "config" "--global" "user.email" "sauron@example.com")
+      (dynamic-wind
+       void
+       (λ () (use (λ () (new version-control% [parent (new frame% [label "test"])]))))
+       (λ () (delete-directory/files repository)))))
+
+  (define (files-in panel)
+    (if (is-a? panel file-object%)
+        (list panel)
+        (append-map files-in
+                    (if (is-a? panel area-container<%>) (send panel get-children) '()))))
+
+  (define (commit-with panel message)
+    (define editor (send (first (send panel get-children)) get-editor))
+    (send editor insert message)
+    (send editor on-char (new key-event% [key-code #\return] [meta-down #t])))
+
+  (for ([message '("don't panic"
+                   "'; touch injected; '"
+                   "$(touch injected) `touch injected` \"quoted\" 中文\n\nsecond paragraph"
+                   "-m starts with a dash")])
+    (test-case (format "the commit message is kept as typed: ~s" message)
+      (call-with-repository
+       (λ (open-panel)
+         (display-to-file "" "a.txt")
+         (git "add" "a.txt")
+         (commit-with (open-panel) message)
+         (check-equal? (string-trim (git "log" "--format=%B")) message)
+         (check-false (file-exists? "injected"))))))
+
+  (for ([name '("plain.txt" "two words.txt" "it's.txt" "中文.txt" "$(touch injected).txt")])
+    (test-case (format "a file can be selected and unselected: ~a" name)
+      (call-with-repository
+       (λ (open-panel)
+         (git "commit" "--allow-empty" "-m" "first")
+         (display-to-file "" name)
+         (define (staged) (git "diff" "--cached" "--name-only" "-z"))
+         (define file (first (files-in (open-panel))))
+         (send file add-to-ready)
+         (check-equal? (staged) (string-append name "\0"))
+         (send file remove-from-ready)
+         (check-equal? (staged) "")
+         (check-false (file-exists? "injected")))))))

@@ -4,8 +4,8 @@
 (require sauron/cmd/execute)
 
 (define (make-pusher command)
-  (run "git fetch")
-  (run "git log fetch_head..head --oneline"
+  (run '("git" "fetch"))
+  (run '("git" "log" "fetch_head..head" "--oneline")
        (λ (out in err)
          (define logs
            (string-join (sequence->list (in-lines out))
@@ -17,11 +17,11 @@
                                "cancel"
                                #f))
          (match result
-           [1 (run (format "git ~a" command))]
+           [1 (run (list "git" command))]
            [2 (void)]))))
 
 (module+ main
   (require framework/preferences)
 
   (preferences:set-default 'current-project (current-directory) path-string?)
-  (make-pusher "git push"))
+  (make-pusher "push"))

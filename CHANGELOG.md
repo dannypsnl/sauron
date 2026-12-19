@@ -8,6 +8,8 @@
   - every Greek letter by name (`\alpha`, `\Alpha`), composed symbols (`\->`, `\=>`, `\|->`, `\:=`, `\_1`),
     descriptive names (`\therefore`, `\compose`) and DrRacket's TeX names
 - the autocompletion menu follows the color scheme, its text no longer takes the color of nearby code
+- version control: commit messages are passed to git as typed, quotes and shell syntax in them no longer break
+  the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected
 
 ### v1.6.1
 
