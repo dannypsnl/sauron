@@ -39,8 +39,12 @@
   (define key (send event get-key-code))
   (and (char? key)
        (or (char-graphic? key) (char=? key #\space))
-       (not (or (send event get-meta-down) (send event get-control-down)
-                (send event get-alt-down)))))
+       (or (send event get-control+meta-is-altgr)
+           (not (or (send event get-meta-down)
+                    (send event get-control-down)
+                    (and (send event get-alt-down) (not (option-types-characters?))))))))
+(define (option-types-characters?)
+  (and (eq? (system-type 'os) 'macosx) (not (special-option-key))))
 
 (define field-text%
   (class text%
@@ -146,6 +150,7 @@
       (define closing current)
       (set! current #f)
       (set! dragging? #f)
+      (send (session-field closing) set-admin #f)
       (restore-styles! (session-original-snips closing))
       (pad! (session-right-padding closing) (session-bottom-padding closing))
       (hide-caret caret-was-hidden?)
@@ -449,15 +454,16 @@
     (press! editor #\return)
     (check-equal? (code-in editor) "(define a 1)\n(let walk ([x a])\n  (walk x))\n(list 1)\n"))
 
-  (test-case "a shortcut on a character does not swallow it, a shortcut with cmd types nothing"
+  (test-case "a shortcut on a character does not swallow it, a shortcut with cmd/ctrl types nothing"
     (define (shortcut! key)
       (send (keymap:get-user) add-function "shortcut" void)
       (send (keymap:get-user) map-function key "shortcut"))
+    (define mac? (eq? (system-type 'os) 'macosx))
     (shortcut! "(")
-    (shortcut! "d:r")
+    (shortcut! (if mac? "d:r" "c:r"))
     (define editor (start-renaming-loop))
     (type! editor "a(b")
-    (send editor on-char (new key-event% [key-code #\r] [meta-down #t]))
+    (send editor on-char (new key-event% [key-code #\r] [meta-down mac?] [control-down (not mac?)]))
     (press! editor #\return)
     (check-equal? (code-in editor) "(define a 1)\n(let a(b ([x a])\n  (a(b x))\n(list 1)\n"))
 
@@ -574,6 +580,38 @@
     (check-true (send editor renaming?))
     (check-true (field-visible? editor))
     (press! editor #\return)
+    (check-equal? (code-in editor) code))
+
+  (test-case "a bracket typed with AltGr or option, as on a German keyboard, is not swallowed"
+    (send (keymap:get-user) add-function "shortcut" void)
+    (send (keymap:get-user) map-function "[" "shortcut")
+    (define altgr-bracket
+      (new key-event% [key-code #\[] [control-down #t] [meta-down #t] [control+meta-is-altgr #t]))
+    (define option-bracket (new key-event% [key-code #\[] [alt-down #t]))
+    (for ([bracket (if (eq? (system-type 'os) 'macosx)
+                       (list altgr-bracket option-bracket)
+                       (list altgr-bracket))])
+      (define editor (start-renaming-loop))
+      (type! editor "a")
+      (send editor on-char bracket)
+      (type! editor "b")
+      (press! editor #\return)
+      (check-equal? (code-in editor)
+                    "(define a 1)\n(let a[b ([x a])\n  (a[b x))\n(list 1)\n")))
+
+  (test-case "changing the font size after a rename is over"
+    (define editor (start-renaming-loop))
+    (type! editor "walk")
+    (send editor do-edit-operation 'undo)
+    (press! editor 'escape)
+    (define standard (send (send editor get-style-list) find-named-style "Standard"))
+    (define (resize! change)
+      (define delta (new style-delta%))
+      (send standard get-delta delta)
+      (send delta set-size-add (+ change (send delta get-size-add)))
+      (send standard set-delta delta))
+    (check-not-exn (λ () (resize! 1)))
+    (resize! -1)
     (check-equal? (code-in editor) code))
 
   (test-case "the view follows the caret in a name wider than the window"
