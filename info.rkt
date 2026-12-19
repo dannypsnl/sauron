@@ -27,7 +27,12 @@
 (define pkg-authors '(dannypsnl))
 
 (define drracket-tools
-  '(("tool/bind-key.rkt") ("tool/frame.rkt") ("tool/editor.rkt") ("tool/repl.rkt") ("tool/symbol.rkt") ("tool/rename.rkt")))
+  '(("tool/bind-key.rkt")
+    ("tool/frame.rkt")
+    ("tool/editor.rkt")
+    ("tool/repl.rkt")
+    ("tool/symbol.rkt")
+    ("tool/rename.rkt")))
 (define drracket-tool-names '("sauron:keyword" "sauron:unit" "sauron:editor" "sauron:repl" "sauron:symbol" "sauron:rename"))
 (define drracket-tool-icons '(#f #f #f #f #f #f))
 
