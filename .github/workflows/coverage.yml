@@ -33,10 +33,23 @@ jobs:
       - run: |
           xvfb-run -a raco cover -n tool -b .
           raco cover-badge
-      - name: Deploy
-        uses: peaceiris/actions-gh-pages@v4
+      - run: mkdir site && mv coverage site/coverage
+      - uses: actions/upload-pages-artifact@v5
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: coverage
-          publish_branch: gh-pages
-          destination_dir: coverage
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/develop' && github.event_name != 'pull_request'
+    needs: coverage
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}coverage/
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
