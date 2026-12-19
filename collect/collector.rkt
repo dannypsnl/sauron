@@ -10,14 +10,18 @@
          "record.rkt"
          "../log.rkt")
 
+(struct arrow (binder reference))
+
 (define collector%
   (class (annotations-mixin object%)
-    (init-field src text)
+    (init-field src)
 
     (define doc (make-interval-map))
     (define defs (make-interval-map))
     (define requires (make-hash))
     (define refs (hash))
+    (define definitions (make-hash))
+    (define arrows '())
 
     (define/private (add-ref! key reference-info)
       (set! refs (hash-update refs key (λ (s) (set-add s reference-info)) (set))))
@@ -55,9 +59,7 @@
                                                   require-arrow?
                                                   name-dup?)
       (unless require-arrow?
-        (define id (string->symbol (send text get-text start-left start-right)))
-        (define key (list src id))
-        (add-ref! key (list src end-left end-right))))
+        (set! arrows (cons (arrow (list start-left start-right) (list end-left end-right)) arrows))))
 
     (define/override (syncheck:add-jump-to-definition source-obj start end id filename submods)
       (define key (list (or filename src) id))
@@ -65,9 +67,17 @@
 
     (define/override (syncheck:add-definition-target source-obj start end id mods)
       (log:debug "syncheck:add-definition-target ~a:~a" source-obj id)
+      (hash-set! definitions (list start end) id)
       (interval-map-set! defs start end id))
 
+    (define/private (add-refs-to-definitions!)
+      (for ([a (in-list arrows)])
+        (define id (hash-ref definitions (arrow-binder a) #f))
+        (when id
+          (add-ref! (list src id) (cons src (arrow-reference a))))))
+
     (define/public (build-record)
+      (add-refs-to-definitions!)
       (make-record #:doc doc
                    #:defs defs
                    #:requires requires
@@ -77,7 +87,7 @@
 (define (collect-from path ns)
   (define text (new text%))
   (send text load-file path)
-  (define collector (new collector% [src path] [text text]))
+  (define collector (new collector% [src path]))
   (define-values (src-dir file dir?) (split-path path))
   (log:info "collect-from path: ~a" path)
   (define in (open-input-string (send text get-text)))
@@ -128,6 +138,28 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
        (display-to-file content file #:exists 'truncate)
        (collect-from file (make-base-namespace)))
      (λ () (delete-file file))))
+
+  (define (positions-of name content)
+    (map car (regexp-match-positions* (pregexp (string-append "\\b" name "\\b")) content)))
+
+  (test-case "references of a global leave out locals of the same name"
+    (define content
+      (string-join '("#lang racket/base"
+                     "(define (early) x)"
+                     "(define x 1)"
+                     "(define (f x) (define y x) (+ x y))"
+                     "(set! x (f x))")
+                   "\n"))
+    (define refs (record-refs (collect content)))
+    (define (reference-starts name)
+      (for*/list ([(key references) (in-hash refs)]
+                  #:when (eq? (second key) name)
+                  [reference (in-set references)])
+        (second reference)))
+    (match-define (list use-before-definition _definition _parameter _local _local-use set-use last-use)
+      (positions-of "x" content))
+    (check-equal? (sort (reference-starts 'x) <) (list use-before-definition set-use last-use))
+    (check-equal? (reference-starts 'y) '()))
 
   (for ([line-ending '("\n" "\r\n")])
     (test-case (format "positions count the characters an editor shows, lines end with ~s" line-ending)
