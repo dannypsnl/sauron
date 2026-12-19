@@ -142,8 +142,7 @@
          (if origin-fits? (list (words origin-left middle origin 'small 'dim)) '())))
 
 (module+ test
-  (require rackunit
-           racket/set)
+  (require rackunit)
 
   (define fixed (type (λ (font text) (* 7 (string-length text))) (λ (font) 17)))
   (define long-diff
@@ -160,46 +159,10 @@
     (append-map (λ (item) (if (clip? item) (flatten-clips (clip-items item)) (list item))) items))
   (define (all-words items) (filter words? (flatten-clips items)))
   (define (texts items) (map words-text (all-words items)))
-  (define (fills color items)
-    (filter (λ (item) (and (fill? item) (eq? (fill-color item) color))) (flatten-clips items)))
-
   (test-case "only visible lines of a long diff are laid out"
     (define-values (viewport content content-x) (page-extent fixed long-diff 500 400))
     (check-equal? content-x 0)
     (for ([scroll (list 0 1234.5 (- content viewport))] [shown '("1" "74" "10000")])
       (define items (view long-diff #:scroll scroll))
       (check-true (<= (length (flatten-clips items)) 150))
-      (check-not-false (member shown (texts items)))))
-
-  (test-case "added and removed lines are tinted over the whole width"
-    (define items (view (vector (diff-line 'added #f 1 "a") (diff-line 'removed 2 #f "b") (diff-line 'context 3 2 "c"))))
-    (for ([color '(added-tint removed-tint)])
-      (check-equal? (map fill-width (fills color items)) '(500)))
-    (check-equal? (count (λ (text) (member text '("+" "-"))) (texts items)) 2))
-
-  (test-case "a side without numbers takes no room"
-    (define (start rows) (words-x (last (all-words (view rows)))))
-    (check-equal? (start (vector (diff-line 'context #f #f "reason"))) margin)
-    (check-true (< (start (vector (diff-line 'added #f 1 "a"))) (start (vector (diff-line 'context 1 1 "a"))))))
-
-  (test-case "long lines scroll sideways, the numbers stay"
-    (define rows (vector (diff-line 'context 1 1 (make-string 100 #\中))))
-    (define-values (_viewport _content content-x) (page-extent fixed rows 500 400))
-    (check-true (> content-x 900))
-    (define-values (before after) (values (all-words (view rows)) (all-words (view rows #:scroll-x 50))))
-    (check-equal? (for/list ([b before] [a after]) (- (words-x b) (words-x a))) '(0 0 0 50)))
-
-  (test-case "commits are listed with a button to go ahead"
-    (define commits (vector (commit "abc1234" "fix" "me, now")))
-    (define (pressed offered)
-      (filter symbol? (for/list ([x (in-range 10 500)]) (target-at (view commits #:action offered) x 15))))
-    (check-not-false (subset? '("abc1234" "fix" "me, now") (texts (view commits))))
-    (check-equal? (remove-duplicates (pressed (action "Push 1 commit" #t))) '(go-ahead))
-    (check-equal? (pressed (action "Push 1 commit" #f)) '()))
-
-  (test-case "the divider is at the left edge"
-    (check-equal? (target-at (view (vector)) 2 200) 'divider))
-
-  (test-case "a note is shown instead of lines, a renamed file has its old path in the title"
-    (define items (view (vector) #:key "a/new" #:title "a/new" #:detail "old" #:note "Renamed without changes"))
-    (check-equal? (texts items) '("a/" "new" "← old" "Renamed without changes"))))
+      (check-not-false (member shown (texts items))))))

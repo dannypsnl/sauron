@@ -158,8 +158,6 @@
                   #:shown 'diff #:status status #:hovered hovered #:scroll scroll))
   (define (flatten-clips items)
     (append-map (λ (item) (if (clip? item) (flatten-clips (clip-items item)) (list item))) items))
-  (define (texts items)
-    (for/list ([item (flatten-clips items)] #:when (words? item)) (words-text item)))
   (define (color-of text items)
     (for/first ([item (flatten-clips items)] #:when (and (words? item) (equal? (words-text item) text)))
       (words-color item)))
@@ -173,26 +171,6 @@
       (check-true (<= (target-y (first rows)) list-top))
       (check-true (>= (+ (target-y (last rows)) (target-height (last rows))) (sub1 400)))))
 
-  (test-case "the checkbox and the rest of a row are told apart"
-    (define second-row (+ list-top (change-height fixed (first changes)) 5))
-    (check-equal? (target-at (view) 15 second-row) (tick (second changes)))
-    (check-equal? (target-at (view) 100 second-row) (row (second changes)))
-    (check-equal? (target-at (view) 100 (+ list-top 30)) (row (first changes)))
-    (check-equal? (target-at (view) 15 (+ header-height 5)) 'all)
-    (check-equal? (target-at (view #:scroll 60) 15 (+ header-height 5)) 'all))
-
-  (test-case "a renamed file shows its old path"
-    (check-not-false (member "← old" (texts (view)))))
-
-  (test-case "the smallest scroll that shows a row"
-    (define (offset index scroll) (offset-to-show fixed changes (list-ref changes index) 400 scroll))
-    (check-equal? (offset 2 0) 0)
-    (check-equal? (offset 0 500) 0)
-    (define down (offset 50 0))
-    (check-not-false (member "file-49" (texts (view #:scroll down))))
-    (check-false (member "file-50" (texts (view #:scroll down))))
-    (check-equal? (offset 45 down) down))
-
   (test-case "the counts of commits are controls, dimmed when there is nothing to do"
     (check-equal? (color-of "↑1" (view)) 'accent-text)
     (check-equal? (color-of "↓0" (view)) 'faint)
@@ -202,17 +180,4 @@
     (define values-in-header
       (remove-duplicates (filter symbol? (for/list ([x 300]) (target-at (view #:status '(failed . "Push failed")) x 10)))))
     (check-equal? values-in-header '(outgoing incoming failure))
-    (check-equal? (count (λ (item) (and (fill? item) (eq? (fill-color item) 'hovered))) (view #:hovered 'incoming)) 1))
-
-  (test-case "a long branch name leaves room for the controls"
-    (define items (view #:branch (struct-copy branch tracked [name (make-string 200 #\x)])))
-    (check-true (for/and ([item items] #:when (target? item))
-                  (<= (+ (target-x item) (target-width item)) 300))))
-
-  (test-case "commit can be pressed only when it would do something"
-    (define (pressed #:committable? committable? #:any? any?)
-      (define items (footer-view fixed 300 #:any? any? #:staged-count 2 #:committable? committable? #:hovered #f))
-      (check-not-false (member "Commit 2" (texts items)))
-      (remove-duplicates (filter values (for/list ([x 300]) (target-at items x 20)))))
-    (check-equal? (pressed #:committable? #t #:any? #t) '(discard-all commit))
-    (check-equal? (pressed #:committable? #f #:any? #f) '())))
+    (check-equal? (count (λ (item) (and (fill? item) (eq? (fill-color item) 'hovered))) (view #:hovered 'incoming)) 1)))

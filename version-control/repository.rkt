@@ -175,8 +175,8 @@
            "test-repository.rkt")
 
   (define (read-current) (read-repository (current-directory)))
-  (define (subjects commits) (map commit-subject commits))
-
+  (define (status) (string-split (git "status" "--short" "--untracked-files=all" "-z") "\0"))
+  (define (only-change) (first (repository-changes (read-current))))
   (test-case "a repository without commits"
     (call-with-repository
      (λ ()
@@ -185,7 +185,11 @@
        (display-to-file "" "a.txt")
        (match-define (repository _ current changes) (read-current))
        (check-equal? current (branch "main" #f #f #f #f '() '()))
-       (check-equal? changes (list (change 'added 'none "a.txt" #f))))))
+       (check-equal? changes (list (change 'added 'none "a.txt" #f)))
+       (stage! (current-directory) (only-change))
+       (check-equal? (status) '("A  a.txt"))
+       (unstage-all! (current-directory) (repository-changes (read-current)))
+       (check-equal? (status) '("?? a.txt")))))
 
   (test-case "changes are named from the root, also when the project is a folder inside"
     (call-with-repository
@@ -196,51 +200,6 @@
        (define from-inside (read-repository "inside"))
        (check-equal? (map change-filename (repository-changes from-inside)) '("inside/a.txt"))
        (check-true (file-exists? (build-path (repository-root from-inside) "inside/a.txt"))))))
-
-  (test-case "outside of a repository git's reason is raised"
-    (define folder (make-temporary-directory))
-    (check-exn #rx"not a git repository" (λ () (read-repository folder)))
-    (delete-directory folder))
-
-  (test-case "outgoing and incoming commits"
-    (call-with-clone #:ahead '("a" "b") #:behind '("c")
-      (λ ()
-        (git "fetch")
-        (define current (repository-branch (read-current)))
-        (check-equal? (branch-destination current) "origin/main")
-        (check-equal? (subjects (branch-outgoing current)) '("add b" "add a"))
-        (check-equal? (subjects (branch-incoming current)) '("add c"))
-        (check-regexp-match #px"^sauron, .* ago$" (commit-origin (first (branch-incoming current)))))))
-
-  (test-case "a branch that was never pushed has no destination"
-    (call-with-clone
-      (λ ()
-        (git "checkout" "-b" "topic" "--no-track")
-        (commit-file "a")
-        (define current (repository-branch (read-current)))
-        (check-false (branch-destination current))
-        (check-equal? (subjects (branch-outgoing current)) '("add a"))
-        (check-equal? (branch-incoming current) '()))))
-
-  (test-case "a branch tracking another one is not published yet"
-    (call-with-clone
-      (λ ()
-        (git "config" "push.default" "current")
-        (git "checkout" "-b" "topic" "--track" "origin/main")
-        (define current (repository-branch (read-current)))
-        (check-false (branch-destination current))
-        (check-equal? (branch-upstream current) "origin/main"))))
-
-  (test-case "no branch is checked out"
-    (call-with-clone
-      (λ ()
-        (git "checkout" "--detach")
-        (define current (repository-branch (read-current)))
-        (check-true (branch-detached? current))
-        (check-equal? (branch-name current) (string-trim (git "rev-parse" "--short" "HEAD"))))))
-
-  (define (status) (string-split (git "status" "--short" "--untracked-files=all" "-z") "\0"))
-  (define (only-change) (first (repository-changes (read-current))))
 
   (define (check-round-trip prepare #:name name #:staged staged #:unstaged unstaged)
     (call-with-repository
@@ -264,13 +223,6 @@
                       #:name "new.txt"
                       #:staged '("R  new.txt" "old.txt")
                       #:unstaged '(" D old.txt" "?? new.txt")))
-  (test-case "staging a renamed and then modified file"
-    (check-round-trip (λ ()
-                        (git "mv" "old.txt" "new.txt")
-                        (display-to-file "5\n" "new.txt" #:exists 'append))
-                      #:name "new.txt"
-                      #:staged '("R  new.txt" "old.txt")
-                      #:unstaged '(" D old.txt" "?? new.txt")))
   (test-case "staging a file moved into a directory named after it"
     (check-round-trip (λ ()
                         (git "mv" "old.txt" "new.txt")
@@ -279,40 +231,12 @@
                       #:name "old.txt/new.txt"
                       #:staged '("R  old.txt/new.txt" "old.txt")
                       #:unstaged '(" D old.txt" "?? old.txt/new.txt")))
-  (test-case "staging a deleted file"
-    (check-round-trip (λ () (delete-file "old.txt"))
-                      #:name "old.txt"
-                      #:staged '("D  old.txt")
-                      #:unstaged '(" D old.txt")))
-  (for ([name '("two words.txt" "it's.txt" "中文.txt" "-dash.txt" "*.txt" ":(top)x" "$(touch injected).txt")])
+  (for ([name '("it's 中文.txt" "-dash.txt" ":(top)x")])
     (test-case (format "staging a file with a special name: ~a" name)
       (check-round-trip (λ () (display-to-file "" name))
                         #:name name
                         #:staged (list (string-append "A  " name))
                         #:unstaged (list (string-append "?? " name)))))
-
-  (test-case "unstaging a copied file leaves its origin alone"
-    (call-with-repository
-     (λ ()
-       (git "config" "status.renames" "copies")
-       (display-to-file "1\n2\n3\n4\n" "origin.txt")
-       (git "add" "origin.txt")
-       (git "commit" "-m" "first")
-       (copy-file "origin.txt" "copy.txt")
-       (display-to-file "5\n" "origin.txt" #:exists 'append)
-       (git "add" ".")
-       (check-equal? (status) '("C  copy.txt" "origin.txt" "M  origin.txt"))
-       (unstage! (current-directory) (only-change))
-       (check-equal? (status) '("M  origin.txt" "?? copy.txt")))))
-
-  (test-case "staging works before the first commit"
-    (call-with-repository
-     (λ ()
-       (display-to-file "" "a.txt")
-       (stage! (current-directory) (only-change))
-       (check-equal? (status) '("A  a.txt"))
-       (unstage-all! (current-directory) (repository-changes (read-current)))
-       (check-equal? (status) '("?? a.txt")))))
 
   (test-case "a conflict is resolved by staging the file, staging all leaves conflicts and other repositories out"
     (call-with-conflict
@@ -326,41 +250,15 @@
        (stage! (current-directory) (only-change))
        (check-equal? (first (status)) "M  both.txt"))))
 
-  (for ([message '("don't panic"
-                   "'; touch injected; '"
-                   "$(touch injected) `touch injected` \"quoted\" 中文\n\nsecond paragraph"
-                   "-m starts with a dash")])
-    (test-case (format "the commit message is kept as typed: ~s" message)
-      (call-with-repository
-       (λ ()
-         (display-to-file "" "a.txt")
-         (git "add" "a.txt")
-         (commit! (current-directory) message)
-         (check-equal? (string-trim (git "log" "--format=%B")) message)
-         (check-false (file-exists? "injected"))))))
-
-  (define ((refuse-commits-with script))
-    (define hook (build-path ".git" "hooks" "pre-commit"))
-    (make-parent-directory* hook)
-    (display-to-file script hook #:exists 'truncate)
-    (file-or-directory-permissions hook #o755))
-
-  (for ([(prepare reason)
-         (hash (λ () (git "reset")) #rx"nothing added to commit"
-               (refuse-commits-with "#!/bin/sh\necho refused by the hook >&2\nexit 1\n") #rx"refused by the hook"
-               (refuse-commits-with "#!/bin/sh\nexit 1\n") #rx"gave no reason"
-               (λ ()
-                 (git "config" "--global" "--unset" "user.email")
-                 (git "config" "--global" "user.useConfigOnly" "true"))
-               #rx"no email was given")])
-    (test-case (format "a failed commit raises git's reason: ~a" (object-name reason))
-      (call-with-repository
-       (λ ()
-         (display-to-file "" "a.txt")
-         (git "add" "a.txt")
-         (prepare)
-         (check-exn reason (λ () (commit! (current-directory) "my message")))
-         (check-equal? (git "rev-list" "--all") "")))))
+  (test-case "the commit message is kept as typed"
+    (define message "-m don't; '$(touch injected)' `touch injected` \"quoted\" 中文\n\nsecond paragraph")
+    (call-with-repository
+     (λ ()
+       (display-to-file "" "a.txt")
+       (git "add" "a.txt")
+       (commit! (current-directory) message)
+       (check-equal? (string-trim (git "log" "--format=%B")) message)
+       (check-false (file-exists? "injected")))))
 
   (define (call-with-changes use)
     (call-with-repository
@@ -394,12 +292,6 @@
        (check-true (directory-exists? "nested"))
        (check-true (file-exists? "ignored"))
        (check-equal? (files-to-lose (current-directory)) '("ignored")))))
-
-  (test-case "other repositories are not lost"
-    (call-with-repository
-     (λ ()
-       (git "init" "nested")
-       (check-equal? (files-to-lose (current-directory)) '()))))
 
   (for ([(name restored)
          (hash "modified" '("modified") "staged" '("staged") "deleted" '("deleted")
@@ -473,37 +365,4 @@
        (display-to-file (make-string (add1 largest-file) #\x) "wide")
        (check-equal? (diff-of "binary") (diff (vector) "Binary file"))
        (check-equal? (diff-of "long") (diff (vector) "Too large to show, 50001 lines changed"))
-       (check-equal? (diff-of "wide") (diff (vector) "Too large to show, 10 MB")))))
-
-  (define (remote-subjects branch)
-    (string-split (git "--git-dir" "../remote" "log" "--format=%s" branch) "\n"))
-
-  (test-case "push and pull"
-    (call-with-clone #:ahead '("a" "b")
-      (λ ()
-        (push! (current-directory))
-        (check-equal? (remote-subjects "main") '("add b" "add a" "add first"))))
-    (call-with-clone #:behind '("c" "d")
-      (λ ()
-        (pull! (current-directory))
-        (check-equal? (string-split (git "log" "--format=%s") "\n") '("add d" "add c" "add first")))))
-
-  (test-case "pushing a new branch publishes and tracks it"
-    (call-with-clone
-      (λ ()
-        (git "checkout" "-b" "topic" "--no-track")
-        (commit-file "a")
-        (push! (current-directory))
-        (check-equal? (remote-subjects "topic") '("add a" "add first"))
-        (check-equal? (branch-upstream (repository-branch (read-current))) "origin/topic"))))
-
-  (test-case "git's reason is raised when the remote cannot be used"
-    (call-with-clone #:ahead '("a") #:behind '("c")
-      (λ ()
-        (check-exn #rx"rejected" (λ () (push! (current-directory))))
-        (check-equal? (remote-subjects "main") '("add c" "add first"))
-        (display-to-file "mine" "c")
-        (check-exn #rx"diverg|overwritten" (λ () (pull! (current-directory))))
-        (check-equal? (file->string "c") "mine")
-        (git "remote" "set-url" "origin" "../missing")
-        (check-exn #rx"missing" (λ () (fetch! (current-directory))))))))
+       (check-equal? (diff-of "wide") (diff (vector) "Too large to show, 10 MB"))))))

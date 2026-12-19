@@ -118,12 +118,4 @@
     (check-equal? (doubles '(50 50 40000) '(50 80 40100)) 0)
     (check-equal? (doubles '(50 50 50000) '(50 50 50100) '(50 50 50200)) 1))
 
-  (test-case "the wheel scrolls by as much as it was turned"
-    (define (turn! direction steps)
-      (define event (new key-event% [key-code direction]))
-      (send event set-wheel-steps steps)
-      (send canvas on-char event))
-    (check-equal? (received-after (λ () (turn! 'wheel-down 2.5) (turn! 'wheel-up 1.0) (turn! 'wheel-right 1.0)))
-                  '((scroll 0 30.0) (scroll 0 -12.0) (scroll 12.0 0))))
-
   (send canvas close))

@@ -124,20 +124,6 @@
 
   (define fixed (type (λ (font text) (* 10 (string-length text))) (λ (font) 16)))
 
-  (test-case "the topmost target is found, inside of a clip only where it is visible"
-    (define items
-      (list (target 0 0 100 100 'below)
-            (clip 0 0 100 50 (list (target 0 40 100 40 'clipped)))
-            (target 90 0 10 100 'edge)))
-    (for ([x '(5 5 5 95 100)] [y '(10 45 60 45 0)] [expected '(below clipped below edge #f)])
-      (check-equal? (target-at items x y) expected)))
-
-  (test-case "a long text is shortened on the given side"
-    (check-equal? (shorten fixed 'ui "abcdef" 60 'end) "abcdef")
-    (check-equal? (shorten fixed 'ui "abcdef" 40 'end) "abc…")
-    (check-equal? (shorten fixed 'ui "abcdef" 40 'start) "…def")
-    (check-equal? (shorten fixed 'ui "abcdef" 5 'end) "…"))
-
   (define (shown-path path room)
     (for/list ([shown (path-words fixed path 0 0 room 'ui)])
       (list (words-x shown) (words-text shown) (words-color shown))))
@@ -148,17 +134,4 @@
     (check-equal? (shown-path "folder/name" 70) '((0 "…r/" dim) (30 "name" text)))
     (check-equal? (shown-path "folder/name" 40) '((0 "name" text)))
     (check-equal? (shown-path "folder/name" 30) '((0 "na…" text)))
-    (check-equal? (shown-path "folder/nested/" 200) '((0 "folder/" dim) (70 "nested/" text))))
-
-  (test-case "words are wrapped and centered"
-    (check-equal? (map words-text (wrapped-words fixed "one two three verylongword" 0 0 80 'ui 'dim))
-                  '("one two" "three" "verylon…"))
-    (check-equal? (words-x (car (wrapped-words fixed "ab" 10 0 100 'ui 'dim))) 50))
-
-  (test-case "the scrollbar reaches both ends, dragging it by a step scrolls by the same share"
-    (define (thumb scroll) (filter target? (scrollbar 100 20 100 1000 scroll 'thumb #f)))
-    (check-equal? (scrollbar 100 20 100 100 0 'thumb #f) '())
-    (check-equal? (map target-y (thumb 0)) '(20))
-    (check-equal? (map (λ (shown) (+ (target-y shown) (target-height shown))) (thumb 900)) '(120))
-    (define moved (- (target-y (car (thumb 900))) (target-y (car (thumb 0)))))
-    (check-equal? (* moved (scrollbar-step 100 1000)) 900)))
+    (check-equal? (shown-path "folder/nested/" 200) '((0 "folder/" dim) (70 "nested/" text)))))

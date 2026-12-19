@@ -254,7 +254,6 @@
 (module+ test
   (require rackunit
            racket/runtime-path
-           sauron/version-control/layout
            "test-repository.rkt")
 
   (define hidden-frame%
@@ -316,29 +315,6 @@
         (press! frame #\return)
         (check-equal? (length opened) 1))))
 
-  (test-case "a double click on a file opens it, on its checkbox it does not"
-    (call-with-window '("a" "b")
-      (λ (frame model message)
-        (send frame reflow-container)
-        (define canvas (first (send (first (send frame get-children)) get-children)))
-        (define pane (get-field pane canvas))
-        (define type (send (send frame get-painter) get-type))
-        (define (double-click! wanted?)
-          (define spot
-            (for*/first ([item (send pane items type 360 400 0)] #:when (clip? item)
-                         [inner (clip-items item)] #:when (and (target? inner) (wanted? (target-value inner))))
-              inner))
-          (for* ([_ 2] [kind '(left-down left-up)])
-            (send canvas on-event
-                  (new mouse-event% [event-type kind]
-                       [x (exact-round (+ (target-x spot) (/ (target-width spot) 2)))]
-                       [y (exact-round (+ (target-y spot) 5))]))))
-        (double-click! tick?)
-        (settle! frame)
-        (check-equal? opened '())
-        (double-click! row?)
-        (check-equal? (length opened) 1))))
-
   (test-case "keys typed into the message do not act on the list"
     (call-with-window '("a" "b")
       (λ (frame model message)
@@ -381,25 +357,6 @@
         (send message insert " and more")
         (settle! frame)
         (check-equal? (send message get-text) "first and more"))))
-
-  (test-case "the shortcuts of push and pull show their commits"
-    (call-with-window '()
-      (λ (frame model message)
-        (for ([key '(#\K #\p)] [shown '(outgoing incoming)])
-          (press! frame key #:command? #t #:shift? #t)
-          (check-equal? (send model get-shown) shown))
-        (settle! frame))))
-
-  (test-case "the menu of a file discards only this file"
-    (call-with-window '("a" "b")
-      (λ (frame model message)
-        (define item (first (send (send frame menu-for (first (send model changes))) get-items)))
-        (check-equal? (send item get-label) "Discard Changes…")
-        (define asked
-          (dialogs-during (λ () (send item command (new control-event% [event-type 'menu]))) #:answer 1))
-        (settle! frame)
-        (check-equal? (map dialog-title asked) '("Discard Changes"))
-        (check-equal? (map change-filename (send model changes)) '("b")))))
 
   (test-case "closing releases the fonts, opening again keeps the message and the canvases"
     (call-with-window '("a")

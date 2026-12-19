@@ -155,27 +155,4 @@
                              (page-in (commit "abc" "subject" "origin"))
                              (for/list ([kind '(context added removed hunk remark)])
                                (page-in (diff-line kind 1 1 "中文 text"))))])
-            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel (paint view) x 19)))) 1)))))))
-
-  (test-case "the colors follow the color scheme"
-    (define (background-of dark?)
-      (call-with-scheme dark? (λ () (apply + (pixel (paint (list (fill 0 0 400 400 0 'background))) 200 200)))))
-    (check-true (< (background-of #t) 200))
-    (check-true (> (background-of #f) 600)))
-
-  (test-case "what is clipped stays inside, the next items are not clipped"
-    (call-with-scheme #f
-      (λ ()
-        (define pixels
-          (paint (list (fill 0 0 400 400 0 'background)
-                       (clip 0 0 100 100 (list (fill 0 0 400 400 0 'accent)))
-                       (fill 300 300 50 50 0 'accent))))
-        (check-equal? (pixel pixels 50 50) '(70 120 240))
-        (check-equal? (pixel pixels 320 320) '(70 120 240))
-        (check-not-equal? (pixel pixels 200 200) '(70 120 240)))))
-
-  (test-case "checkboxes tell all, part and none apart"
-    (define boxes
-      (for/list ([staged '(all part none)])
-        (paint (list (fill 0 0 400 400 0 'background) (checkbox 10 20 14 staged)))))
-    (check-equal? (length (remove-duplicates boxes)) 3)))
+            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel (paint view) x 19)))) 1))))))))

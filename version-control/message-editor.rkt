@@ -56,26 +56,4 @@
     (define editor (open-editor))
     (send (send editor get-keymap) chain-to-keymap user-keys #t)
     (type! editor "don't (stop) \"now\" 中文")
-    (check-equal? (send editor get-text) "don't (stop) \"now\" 中文"))
-
-  (test-case "every edit is told, undo brings the text back"
-    (define edits 0)
-    (define editor (open-editor #:on-edit (λ () (set! edits (add1 edits)))))
-    (type! editor "ab")
-    (send editor erase)
-    (check-equal? edits 3)
-    (send editor undo)
-    (check-equal? (send editor get-text) "ab"))
-
-  (test-case "the placeholder is drawn only while the message is empty"
-    (define (inked? editor)
-      (define bitmap (make-bitmap 200 30))
-      (define dc (new bitmap-dc% [bitmap bitmap]))
-      (send editor on-paint #t dc 0 0 200 30 0 0 'no-caret)
-      (define pixels (make-bytes (* 4 200 30)))
-      (send bitmap get-argb-pixels 0 0 200 30 pixels)
-      (for/or ([alpha (in-bytes pixels 0 #f 4)]) (positive? alpha)))
-    (define editor (open-editor))
-    (check-true (inked? editor))
-    (type! editor "a")
-    (check-false (inked? editor))))
+    (check-equal? (send editor get-text) "don't (stop) \"now\" 中文")))

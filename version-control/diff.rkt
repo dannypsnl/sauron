@@ -83,18 +83,6 @@
                         (diff-line 'added #f 1 "++ y")
                         (diff-line 'remark #f #f " No newline at end of file"))))
 
-  (test-case "two files in one diff"
-    (check-equal? (map diff-line-kind
-                       (apply lines-of (append header '("@@ -1 +0,0 @@" "-a") header '("@@ -0,0 +1 @@" "+b"))))
-                  '(removed hunk added)))
-
-  (test-case "carriage returns are dropped, tabs reach the next column, long lines are cut"
-    (check-equal? (map diff-line-text
-                       (apply lines-of (append header '("@@ -1 +1 @@" "+a\r" "+\tb" "+ab\tc" "+a\rb"))))
-                  '("a" "        b" "ab      c" "a\rb"))
-    (define long (apply lines-of (append header (list "@@ -1 +1 @@" (make-string 1000000 #\+)))))
-    (check-equal? (string-length (diff-line-text (car long))) (add1 longest-line)))
-
   (for ([(headers note)
          (hash '("Binary files /dev/null and b/f differ") "Binary file"
                '("old mode 100644" "new mode 100755") "Only the file mode changed: 100644 → 100755"

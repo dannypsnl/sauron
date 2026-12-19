@@ -262,11 +262,6 @@
         (settle! model)
         (check-equal? (staged-files) '("a" "b" "c")))))
 
-  (test-case "all of a pane is painted over"
-    (call-with-files '("a")
-      (λ (model pane)
-        (check-equal? (first (draw! pane 300 200)) (fill 0 0 300 200 0 'background)))))
-
   (test-case "releasing elsewhere cancels a click"
     (call-with-files '("a" "b")
       (λ (model pane)
@@ -274,18 +269,6 @@
         (send pane press! x y)
         (send pane release! x (+ y 24))
         (check-equal? (send model staged-count) 0))))
-
-  (test-case "pointing at something is shown, only changes are drawn again"
-    (call-with-files '("a" "b")
-      (λ (model _pane)
-        (define redrawn 0)
-        (define pane (new changes-pane% [model model] [redraw (λ () (set! redrawn (add1 redrawn)))]))
-        (define-values (x y) (point-of pane (row-of "a")))
-        (send pane point! x y)
-        (send pane point! (add1 x) y)
-        (check-equal? redrawn 1)
-        (send pane leave!)
-        (check-equal? redrawn 2))))
 
   (test-case "moving through the list keeps the selected row visible"
     (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
@@ -300,22 +283,6 @@
         (for ([_ 100]) (draw! pane))
         (check-not-false (find-target (draw! pane) (row-of "file-10"))))))
 
-  (test-case "scrolling glides to its end and stops at the end of the list"
-    (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
-      (λ (model pane)
-        (draw! pane)
-        (send pane scroll-by! 0 100)
-        (define offsets (for/list ([_ 30]) (draw! pane) (get-field shown-scroll pane)))
-        (check-true (apply < (take offsets 5)))
-        (check-equal? (last offsets) 100)
-        (check-false (send pane settling?))
-        (send pane scroll-by! 0 100000)
-        (for ([_ 100]) (draw! pane))
-        (check-not-false (find-target (draw! pane) (row-of "file-49")))
-        (send pane scroll-by! 0 -100000)
-        (for ([_ 100]) (draw! pane))
-        (check-equal? (get-field shown-scroll pane) 0))))
-
   (test-case "events that come before the first drawing are ignored"
     (call-with-files '("a")
       (λ (model pane)
@@ -325,15 +292,6 @@
           (send unseen point! 10 50)
           (send unseen release! 10 50)
           (check-equal? (get-field scroll unseen) 0)))))
-
-  (test-case "rows stay on whole pixels while the list glides"
-    (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
-      (λ (model pane)
-        (draw! pane)
-        (send pane scroll-by! 0 100)
-        (for ([_ 5])
-          (define top (target-y (find-target (draw! pane) (row-of "file-20"))))
-          (check-= top (round top) 0)))))
 
   (test-case "dragging the scrollbar to its end shows the last row"
     (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))

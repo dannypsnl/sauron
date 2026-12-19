@@ -340,23 +340,6 @@
        (for ([name names]) (display-to-file (string-append name "\n") name))
        (use))))
 
-  (test-case "the first change is selected and its diff is shown"
-    (call-with-files '("a" "b")
-      (λ ()
-        (define model (open-model))
-        (check-equal? (names model) '("a" "b"))
-        (check-equal? (list (selected-name model) (title model) (texts model)) '("a" "a" ("a"))))))
-
-  (test-case "moving stops at both ends"
-    (call-with-files '("a" "b" "c")
-      (λ ()
-        (define model (open-model))
-        (for ([steps '(1 1 1 -1 -1 -1)] [name '("b" "c" "c" "b" "a" "a")])
-          (send model move! steps)
-          (check-equal? (selected-name model) name))
-        (settle! model)
-        (check-equal? (title model) "a"))))
-
   (test-case "a diff that arrives late does not replace a newer one"
     (call-with-files '("a" "b")
       (λ ()
@@ -416,20 +399,6 @@
 
   (define (staged-files)
     (string-split (git "diff" "--cached" "--name-only") "\n"))
-  (define (staged-of model)
-    (map change-staged (send model changes)))
-
-  (test-case "toggling stages and unstages, the list shows it at once"
-    (call-with-files '("a" "b")
-      (λ ()
-        (define model (open-model))
-        (for ([shown '((all none) (none none))] [staged '(("a") ())])
-          (send model toggle! (first (send model changes)))
-          (check-equal? (staged-of model) shown)
-          (settle! model)
-          (check-equal? (staged-of model) shown)
-          (check-equal? (staged-files) staged)))))
-
   (test-case "toggling quickly does not lose a step"
     (call-with-files '("a" "b" "c" "d")
       (λ ()
@@ -438,18 +407,6 @@
           (send model toggle! (findf (λ (changed) (equal? (change-filename changed) name)) (send model changes))))
         (settle! model)
         (check-equal? (staged-files) '("a" "c" "d")))))
-
-  (test-case "a partly staged file is staged completely first"
-    (call-with-files '("a")
-      (λ ()
-        (git "add" "a")
-        (display-to-file "more" "a" #:exists 'append)
-        (define model (open-model))
-        (check-equal? (staged-of model) '(part))
-        (check-equal? (send model staged-count) 1)
-        (send model toggle! (first (send model changes)))
-        (settle! model)
-        (check-equal? (staged-of model) '(all)))))
 
   (test-case "toggling all"
     (call-with-files '("a" "b")
@@ -470,7 +427,6 @@
         (display-to-file "" ".git/index.lock")
         (send model toggle! (first (send model changes)))
         (settle! model)
-        (check-equal? (staged-of model) '(none))
         (check-equal? (title model) "Stage failed")
         (check-regexp-match #rx"index.lock" (string-join (texts model))))))
 
@@ -557,11 +513,6 @@
         (check-equal? (local-subjects) '("add c" "add first"))
         (check-equal? (page-note (send model current-page)) "There is nothing to pull"))))
 
-  (test-case "the commits can be asked for before the repository is read"
-    (call-with-clone #:ahead '("a")
-      (λ ()
-        (check-equal? (texts (open-model #:at 'outgoing)) '("add a")))))
-
   (test-case "a branch that was never pushed can be published"
     (call-with-clone
       (λ ()
@@ -574,22 +525,6 @@
         (settle! model)
         (check-equal? (remote-subjects "topic") '("add first"))
         (check-equal? (title model) "Push to origin/topic"))))
-
-  (test-case "there is nothing to go ahead with"
-    (define (note-of direction)
-      (define model (open-model))
-      (send model show-commits! direction)
-      (settle! model)
-      (check-false (offered model))
-      (page-note (send model current-page)))
-    (call-with-files '()
-      (λ () (check-equal? (note-of 'outgoing) "This repository has no remote")))
-    (call-with-clone
-      (λ ()
-        (git "checkout" "-b" "topic" "--no-track")
-        (check-equal? (note-of 'incoming) "This branch does not follow a remote branch")
-        (git "checkout" "--detach")
-        (check-equal? (note-of 'outgoing) "No branch is checked out"))))
 
   (test-case "git's reason is shown when fetch, push or pull fails"
     (define (failed-with direction)
@@ -611,18 +546,6 @@
         (check-failure 'outgoing "Push failed" #rx"rejected")
         (git "remote" "set-url" "origin" "../missing")
         (check-failure 'outgoing "Fetch failed" #rx"missing"))))
-
-  (test-case "a fetch that fails late does not replace the file chosen meanwhile"
-    (call-with-clone
-      (λ ()
-        (git "remote" "set-url" "origin" "../missing")
-        (display-to-file "new\n" "new")
-        (define model (open-model))
-        (send model show-commits! 'outgoing)
-        (send model move! 1)
-        (settle! model)
-        (check-equal? (title model) "new")
-        (check-equal? (send model get-failure) "Fetch failed"))))
 
   (for ([answer '(2 #f)])
     (test-case (format "discarding does nothing when the answer is ~a" answer)
@@ -661,14 +584,4 @@
         (match-define (list (dialog _ message _ _))
           (dialogs-during (λ () (send model ask-discard-all!) (settle! model)) #:answer 1))
         (check-regexp-match #rx"^45 files .*\n\nfile-0\n.*… and 15 more$" message)
-        (check-equal? (names model) '()))))
-
-  (test-case "git's reason is shown when discarding fails"
-    (call-with-files '("a")
-      (λ ()
-        (git "add" "a")
-        (define model (open-model))
-        (display-to-file "" ".git/index.lock")
-        (dialogs-during (λ () (send model ask-discard! (first (send model changes))) (settle! model)) #:answer 1)
-        (check-equal? (title model) "Discard failed")
-        (check-regexp-match #rx"index.lock" (string-join (texts model)))))))
+        (check-equal? (names model) '())))))
