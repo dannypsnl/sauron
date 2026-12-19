@@ -6,9 +6,15 @@
          "../overlay.rkt")
 
 (define symbol-popup<%>
-  (interface () popup-symbols))
+  (interface () popup-symbols popup-bounds))
 
-(struct popup (start typed matches selected right-padding bottom-padding))
+(define most-rows 8)
+(define margin 4)
+
+(struct popup (start typed matches sizes selected right-padding bottom-padding))
+(struct sizes (symbol-width name-width row-height))
+(struct box-layout (left top width row-height symbol-width first-row rows))
+
 (define (unmodified? event)
   (not (or (send event get-meta-down) (send event get-control-down)
            (send event get-alt-down) (send event get-shift-down))))
@@ -26,9 +32,10 @@
     (define current #f)
     (define typing? #f)
     (define dismissed-at #f)
+    (define focused? #t)
 
     (define/public (popup-symbols)
-      (if current (popup-matches current) '()))
+      (if (and current focused?) (popup-matches current) '()))
 
     (define/override (get-word-at position)
       (if current "" (super get-word-at position)))
@@ -82,8 +89,8 @@
             (if current
                 (struct-copy popup current
                              [start start] [typed typed] [selected 0]
-                             [matches symbols])
-                (popup start typed symbols 0 right bottom)))
+                             [matches symbols] [sizes (sizes-of symbols)])
+                (popup start typed symbols (sizes-of symbols) 0 right bottom)))
       (redraw!))
     (define/private (close!)
       (when current
@@ -107,6 +114,10 @@
       (end-edit-sequence))
 
     (define/private (redraw!)
+      (when (get-admin)
+        (define-values (_left _top right bottom) (popup-bounds))
+        (pad-to-show! this right bottom
+                      (popup-right-padding current) (popup-bottom-padding current)))
       (invalidate-bitmap-cache))
 
     (define/private (close-unless-typing!)
@@ -119,4 +130,101 @@
       (close-unless-typing!))
     (define/augment (after-delete start len)
       (inner (void) after-delete start len)
-      (close-unless-typing!))))
+      (close-unless-typing!))
+    (define/override (on-focus on?)
+      (set! focused? on?)
+      (when current (invalidate-bitmap-cache))
+      (super on-focus on?))
+
+    (define/override (on-event event)
+      (define pointed (and current (row-at event)))
+      (cond
+        [(and pointed (send event button-down? 'left))
+         (select! pointed)
+         (accept!)]
+        [pointed
+         (unless (= pointed (popup-selected current)) (select! pointed))]
+        [else
+         (when (and current (send event button-down?)) (close!))
+         (super on-event event)]))
+    (define/private (row-at event)
+      (define-values (x y)
+        (dc-location-to-editor-location (send event get-x) (send event get-y)))
+      (match-define (box-layout left top width row-height _symbol-width first-row rows) (layout))
+      (define row (exact-floor (/ (- y top margin) row-height)))
+      (and (<= left x (+ left width)) (<= 0 row) (< row rows)
+           (+ first-row row)))
+
+    (define/public (popup-bounds)
+      (match-define (box-layout left top width row-height _symbol-width _first-row rows) (layout))
+      (values left top (+ left width) (+ top (* rows row-height) (* 2 margin))))
+
+    (define/private (editor-font)
+      (send (send (get-style-list) find-named-style (editor:get-default-color-style-name)) get-font))
+    (define/private (sizes-of symbols)
+      (define (text-size text)
+        (define-values (width height _descent _space)
+          (send (get-dc) get-text-extent text (editor-font) #t))
+        (values width height))
+      (for/fold ([symbol-width 0] [name-width 0] [row-height 0]
+                 #:result (sizes symbol-width name-width row-height))
+                ([s (in-list symbols)])
+        (define-values (sw sh) (text-size (symbol-text s)))
+        (define-values (nw nh) (text-size (symbol-name s)))
+        (values (max symbol-width sw) (max name-width nw) (max row-height sh nh))))
+    (define/private (layout)
+      (match-define (sizes symbol-width name-width row-height) (popup-sizes current))
+      (define rows (min most-rows (length (popup-matches current))))
+      (define first-row (max 0 (- (add1 (popup-selected current)) rows)))
+      (define width (+ symbol-width name-width (* 4 margin)))
+      (define height (+ (* rows row-height) (* 2 margin)))
+
+      (define-values (x line-top line-bottom) (values (box 0) (box 0) (box 0)))
+      (position-location (popup-start current) x line-top #t)
+      (position-location (popup-start current) #f line-bottom #f)
+      (define-values (view-x view-y view-width view-height)
+        (values (box 0) (box 0) (box 0) (box 0)))
+      (send (get-admin) get-view view-x view-y view-width view-height)
+      (define view-right (+ (unbox view-x) (unbox view-width)))
+      (define view-bottom (+ (unbox view-y) (unbox view-height)))
+      (define above (- (unbox line-top) height))
+      (box-layout (max (unbox view-x) (min (unbox x) (- view-right width)))
+                  (if (and (> (+ (unbox line-bottom) height) view-bottom) (>= above (unbox view-y)))
+                      above
+                      (unbox line-bottom))
+                  width row-height symbol-width first-row rows))
+
+    (define/override (on-paint before? dc left top right bottom dx dy draw-caret)
+      (super on-paint before? dc left top right bottom dx dy draw-caret)
+      (when (and current focused? (not before?))
+        (paint-popup dc dx dy)))
+    (define/private (paint-popup dc dx dy)
+      (define-values (pen brush font foreground text-mode smoothing)
+        (values (send dc get-pen) (send dc get-brush) (send dc get-font)
+                (send dc get-text-foreground) (send dc get-text-mode) (send dc get-smoothing)))
+      (match-define (box-layout left top width row-height symbol-width first-row rows) (layout))
+      (define-values (x y) (values (+ left dx) (+ top dy)))
+      (define background (background-color))
+      (send dc set-smoothing 'aligned)
+      (send dc set-font (editor-font))
+      (send dc set-text-mode 'transparent)
+      (send dc set-pen (mix background (text-color) 0.25) 1 'solid)
+      (send dc set-brush (mix background (text-color) 0.04) 'solid)
+      (send dc draw-rounded-rectangle x y width (+ (* rows row-height) (* 2 margin)) 3)
+      (send dc set-pen background 1 'transparent)
+      (send dc set-brush (mix background highlight-tint 0.25) 'solid)
+      (for ([s (in-list (take (drop (popup-matches current) first-row) rows))]
+            [index (in-naturals first-row)])
+        (define row-y (+ y margin (* (- index first-row) row-height)))
+        (when (= index (popup-selected current))
+          (send dc draw-rounded-rectangle (+ x 2) row-y (- width 4) row-height 3))
+        (send dc set-text-foreground (text-color))
+        (send dc draw-text (symbol-text s) (+ x margin) row-y #t)
+        (send dc set-text-foreground (mix background (text-color) 0.6))
+        (send dc draw-text (symbol-name s) (+ x (* 3 margin) symbol-width) row-y #t))
+      (send dc set-pen pen)
+      (send dc set-brush brush)
+      (send dc set-font font)
+      (send dc set-text-foreground foreground)
+      (send dc set-text-mode text-mode)
+      (send dc set-smoothing smoothing))))
