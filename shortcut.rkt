@@ -116,7 +116,12 @@
     (send ints do-submission)))
 
 ;;; c+r rename identifier
-(cmd/ctrl+ "r" (when-code-editor (λ (editor event) (send-command "Rename Identifier" editor event))))
+(cmd/ctrl+ "r"
+           (when-code-editor
+             (λ (editor event)
+               (unless (and (object-method-arity-includes? editor 'rename-at-cursor 0)
+                            (send editor rename-at-cursor))
+                 (send-command "Rename Identifier" editor event)))))
 ;;; c+s save file
 (cmd/ctrl+ "s"
            (λ (editor event)
