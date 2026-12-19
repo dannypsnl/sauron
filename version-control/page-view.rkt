@@ -5,7 +5,7 @@
 
 (require racket/list
          racket/match
-         "layout.rkt"
+         "../drawing/layout.rkt"
          "model.rkt"
          "repository.rkt"
          "diff.rkt")
@@ -65,6 +65,7 @@
   (define button-items
     (if offered
         (button type (action-label offered) (- width margin) middle 'go-ahead
+                #:tip (tip (if (eq? key 'outgoing) "Send these commits to the remote" "Bring these commits into the branch") #f)
                 #:look (if (action-enabled? offered) 'primary 'disabled) #:hovered hovered)
         '()))
   (define right (if offered (- (fill-x (first button-items)) gap) (- width margin)))

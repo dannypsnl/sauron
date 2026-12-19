@@ -84,7 +84,7 @@
            (sk:canvas-clip-rect! canvas x y width height)
            (paint! canvas inner)
            (sk:canvas-restore! canvas)]
-          [(? target?) (void)])))
+          [(or (? target?) (? tipped?)) (void)])))
 
     (define/private (paint-checkbox canvas x y size staged)
       (define (at share) (* size share))
@@ -107,13 +107,13 @@
 
 (module+ test
   (require rackunit
-           "changes-view.rkt"
-           "diff.rkt"
-           "model.rkt"
-           "page-view.rkt"
-           "parse-git.rkt"
-           "repository.rkt"
-           "test-repository.rkt")
+           "../version-control/changes-view.rkt"
+           "../version-control/diff.rkt"
+           "../version-control/model.rkt"
+           "../version-control/page-view.rkt"
+           "../version-control/parse-git.rkt"
+           "../version-control/repository.rkt"
+           "../version-control/test-repository.rkt")
 
   (define (call-with-scheme dark? use)
     (call-with-repository

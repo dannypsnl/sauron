@@ -5,8 +5,11 @@
          (struct-out checkbox)
          (struct-out clip)
          (struct-out target)
+         (struct-out tipped)
+         (struct-out tip)
          (struct-out type)
          target-at
+         tip-at
          shorten
          path-words
          wrapped-words
@@ -27,6 +30,8 @@
 (struct checkbox (x middle size staged) #:transparent)
 (struct clip (x y width height items) #:transparent)
 (struct target (x y width height value) #:transparent)
+(struct tipped (x y width height tip) #:transparent)
+(struct tip (text shortcut) #:transparent)
 (struct type (measure line-height))
 
 (define margin 12)
@@ -38,15 +43,28 @@
 
 (define (row-height type) (+ ((type-line-height type) 'ui) 7))
 
-(define (target-at items x y)
+(define (find-at items x y found-in)
   (define (inside? left top width height)
     (and (<= left x) (< x (+ left width)) (<= top y) (< y (+ top height))))
   (for/fold ([found #f]) ([item (in-list items)])
     (match item
-      [(target left top width height value) #:when (inside? left top width height) value]
       [(clip left top width height inner) #:when (inside? left top width height)
-       (or (target-at inner x y) found)]
-      [_ found])))
+       (or (find-at inner x y found-in) found)]
+      [_ (or (found-in item inside?) found)])))
+
+(define (target-at items x y)
+  (find-at items x y
+           (λ (item inside?)
+             (match item
+               [(target left top width height value) #:when (inside? left top width height) value]
+               [_ #f]))))
+
+(define (tip-at items x y)
+  (find-at items x y
+           (λ (item inside?)
+             (match item
+               [(tipped left top width height _) #:when (inside? left top width height) item]
+               [_ #f]))))
 
 (define (shorten type font text room side)
   (define (fits? shown) (<= ((type-measure type) font shown) room))
@@ -88,7 +106,7 @@
            (+ top (* (+ index 1/2) line-height))
            shown font color)))
 
-(define (button type label right middle value #:look look #:hovered hovered)
+(define (button type label right middle value #:tip shown-tip #:look look #:hovered hovered)
   (define width (+ ((type-measure type) 'ui label) (* 2 margin)))
   (define-values (left top) (values (- right width) (- middle (/ button-height 2))))
   (define-values (background color)
@@ -97,7 +115,8 @@
       ['disabled (values 'disabled 'faint)]
       ['plain (values (if (equal? hovered value) 'hovered 'background) 'dim)]))
   (append (list (fill left top width button-height 5 background)
-                (words (+ left margin) middle label 'ui color))
+                (words (+ left margin) middle label 'ui color)
+                (tipped left top width button-height shown-tip))
           (if (eq? look 'disabled) '() (list (target left top width button-height value)))))
 
 (define (separator y width)

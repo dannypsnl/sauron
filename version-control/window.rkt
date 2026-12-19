@@ -3,70 +3,48 @@
 (provide show-version-control)
 
 (require framework
-         racket/lazy-require
+         "../drawing/frame.rkt"
+         "../drawing/shortcut.rkt"
+         "../drawing/split.rkt"
          "../theme.rkt"
          "changes-view.rkt"
          "message-editor.rkt"
          "model.rkt"
          "panes.rkt"
          "parse-git.rkt"
-         "repository.rkt")
-(lazy-require ["pane-canvas.rkt" (make-painter make-pane-canvas)])
-
-(define unavailable
-  "Version control is drawn by Skia on the GPU, which does not work here.\n\n~a")
+         "repository.rkt"
+         "shortcuts.rkt")
 
 (define message-height 92)
-(define narrowest-changes 260)
-(define narrowest-page 320)
-(define theme-preferences
-  '(framework:standard-style-list:font-size framework:standard-style-list:font-name))
-(define theme-colors
-  '(framework:basic-canvas-background framework:default-text-color))
 
-(define split-panel%
-  (class panel%
-    (inherit container-flow-modified)
-    (super-new)
-    (define changes-width 360)
-
-    (define/public (resize! width)
-      (set! changes-width width)
-      (container-flow-modified))
-    (define/override (container-size _)
-      (values (+ narrowest-changes narrowest-page) 320))
-    (define/override (place-children info width height)
-      (define left (max narrowest-changes (min changes-width (- width narrowest-page))))
+(define content-panel%
+  (class split-panel%
+    (super-new [left-width 360] [narrowest-left 260] [narrowest-right 320])
+    (define/override (place-left width height)
       (define message-top (- height footer-height message-height))
-      (take (list (list 0 0 left message-top)
-                  (list 0 message-top left message-height)
-                  (list 0 (- height footer-height) left footer-height)
-                  (list left 0 (- width left) height))
-            (length info)))))
+      (list (list 0 0 width message-top)
+            (list 0 message-top width message-height)
+            (list 0 (- height footer-height) width footer-height)))))
 
 (define version-control-frame%
-  (class frame%
+  (class drawn-frame%
     (init-field [open-file handler:edit-file])
     (super-new [label "Version Control"] [width 1000] [height 640] [style '(fullscreen-aux)])
-    (inherit show iconize is-iconized? change-children)
+    (inherit show open-drawing! add-canvas! redraw! redraw-all! focus-on! dismiss!)
 
-    (define painter #f)
     (define changes-canvas #f)
     (define footer-canvas #f)
     (define page-canvas #f)
-    (define (redraw! . canvases)
-      (for ([canvas (in-list canvases)] #:when canvas)
-        (send canvas request-gpu-render)))
-    (define (redraw-all!) (redraw! changes-canvas footer-canvas page-canvas))
 
     (define model
-      (new model% [post (λ (thunk) (queue-callback thunk))] [on-change redraw-all!]))
+      (new model% [post (λ (thunk) (queue-callback thunk))] [on-change (λ () (redraw-all!))]))
     (define message (new message-editor% [on-edit (λ () (redraw! footer-canvas))]))
     (define/public (get-model) model)
     (define/public (get-message) message)
     (define/public (get-changes-pane) changes-pane)
+    (define/public (get-footer-canvas) footer-canvas)
 
-    (define content (new split-panel% [parent this]))
+    (define content (new content-panel% [parent this]))
     (define changes-pane
       (new changes-pane% [model model] [redraw (λ () (redraw! changes-canvas))]))
     (define message-canvas
@@ -79,70 +57,24 @@
       (new page-pane% [model model] [redraw (λ () (redraw! page-canvas))]
            [resize (λ (x) (send content resize! (+ (send page-canvas get-x) x)))]))
 
+    (define/override (get-content) content)
+    (define/override (add-canvases!)
+      (set! changes-canvas
+            (add-canvas! content changes-pane
+                         #:on-double-click (λ (_x _y) (when (row? (get-field pressed changes-pane)) (open-selected!)))
+                         #:on-right-click (λ (x y) (show-menu! x y))))
+      (set! footer-canvas (add-canvas! content footer-pane))
+      (set! page-canvas (add-canvas! content page-pane))
+      (send content change-children
+            (λ (_) (list changes-canvas message-canvas footer-canvas page-canvas))))
+
     (define/public (open! direction)
-      (unless painter
-        (change-children (λ (_) (list content)))
-        (with-handlers ([exn:fail? (λ (e) (show-unavailable! (exn-message e)))])
-          (set! painter (make-painter))
-          (unless page-canvas
-            (add-canvases!))))
-      (when (is-iconized?)
-        (iconize #f))
+      (open-drawing!)
       (send model refresh!)
       (when direction
         (send model show-commits! direction))
       (show #t)
-      (when changes-canvas
-        (send changes-canvas focus)))
-
-    (define (add-canvases!)
-      (define (current-painter) painter)
-      (set! changes-canvas
-            (make-pane-canvas content changes-pane current-painter #:on-error give-up!
-                              #:on-double-click (λ (_x _y) (when (row? (get-field pressed changes-pane)) (open-selected!)))
-                              #:on-right-click show-menu!))
-      (set! footer-canvas (make-pane-canvas content footer-pane current-painter #:on-error give-up!))
-      (set! page-canvas (make-pane-canvas content page-pane current-painter #:on-error give-up!))
-      (send content change-children
-            (λ (_) (list changes-canvas message-canvas footer-canvas page-canvas))))
-    (define/public (get-painter) painter)
-    (define (give-up! e)
-      (queue-callback (λ () (show-unavailable! (exn-message e)))))
-
-    (define (close-painter!)
-      (for ([pane (in-list (list changes-pane footer-pane page-pane))])
-        (send pane forget-drawing!))
-      (when painter
-        (send painter close!))
-      (set! painter #f))
-
-    (define/public (close-canvases!)
-      (for ([canvas (in-list (list changes-canvas footer-canvas page-canvas))] #:when canvas)
-        (send canvas close)
-        (send content delete-child canvas))
-      (set!-values (changes-canvas footer-canvas page-canvas) (values #f #f #f))
-      (close-painter!))
-
-    (define/public (show-unavailable! reason)
-      (close-canvases!)
-      (define explanation (new message-editor% [on-edit void]))
-      (send explanation insert (format unavailable reason))
-      (send explanation lock #t)
-      (change-children (λ (_) '()))
-      (new themed-editor-canvas% [parent this] [editor explanation] [style '(no-border no-hscroll auto-vscroll)]
-           [horizontal-inset 16] [vertical-inset 16]))
-
-    (define (recolor! . _)
-      (queue-callback
-       (λ ()
-         (when painter
-           (close-painter!)
-           (set! painter (make-painter))
-           (redraw-all!)))))
-    (for ([name (in-list theme-colors)])
-      (color-prefs:register-color-scheme-entry-change-callback name recolor! #t))
-    (for ([name (in-list theme-preferences)])
-      (preferences:add-callback name recolor! #t))
+      (focus-on! changes-canvas))
 
     (define (commit!)
       (define text (send message get-text))
@@ -167,38 +99,29 @@
         (send model select! changed)
         (send changes-canvas popup-menu (menu-for changed) x y)))
 
-    (define/augment (on-close)
-      (inner (void) on-close)
-      (close-painter!))
-    (define (dismiss!)
-      (send this on-close)
-      (show #f))
-
     (define/override (on-activate active?)
       (super on-activate active?)
       (when active?
         (send model refresh!)))
 
-    (define/override (on-subwindow-char receiver event)
+    (define/override (press-key! receiver event)
       (define in-message? (eq? receiver message-canvas))
-      (define command?
-        (if (eq? (system-type 'os) 'macosx) (send event get-meta-down) (send event get-control-down)))
-      (define shifted? (send event get-shift-down))
-      (define selected (send model get-selected))
-      (match (send event get-key-code)
-        ['escape (dismiss!) #t]
-        [(or #\w #\W) #:when command? (dismiss!) #t]
-        [(or #\return 'numpad-enter) #:when command? (commit!) #t]
-        [(or #\k #\K) #:when (and command? shifted?) (send model show-commits! 'outgoing) #t]
-        [(or #\k #\K) #:when command? (dismiss!) #t]
-        [(or #\p #\P) #:when (and command? shifted?) (send model show-commits! 'incoming) #t]
-        [#\tab #:when painter (send (if in-message? changes-canvas message-canvas) focus) #t]
-        [_ #:when (or in-message? command?) (super on-subwindow-char receiver event)]
-        ['up (send changes-pane move! -1) #t]
-        ['down (send changes-pane move! 1) #t]
-        [#\space #:when selected (send model toggle! selected) #t]
-        [(or #\return 'numpad-enter) (open-selected!) #t]
-        [_ (super on-subwindow-char receiver event)]))))
+      (define key (send event get-key-code))
+      (define (press action) (action) #t)
+      (cond
+        [(pressed? toggle-window-key event) (press (λ () (dismiss!)))]
+        [(pressed? commit-key event) (press commit!)]
+        [(pressed? outgoing-key event) (press (λ () (send model show-commits! 'outgoing)))]
+        [(pressed? incoming-key event) (press (λ () (send model show-commits! 'incoming)))]
+        [(eqv? key #\tab)
+         (press (λ () (if in-message? (focus-on! changes-canvas) (send message-canvas focus))))]
+        [in-message? #f]
+        [(eq? key 'up) (press (λ () (send changes-pane move! -1)))]
+        [(eq? key 'down) (press (λ () (send changes-pane move! 1)))]
+        [(and (pressed? stage-key event) (send model get-selected))
+         => (λ (selected) (press (λ () (send model toggle! selected))))]
+        [(pressed? open-key event) (press open-selected!)]
+        [else #f]))))
 
 (define window #f)
 (define (show-version-control [direction #f])
@@ -258,6 +181,7 @@
 (module+ test
   (require rackunit
            racket/runtime-path
+           "../drawing/layout.rkt"
            "test-repository.rkt")
 
   (define hidden-frame%
@@ -399,6 +323,22 @@
       (λ (frame model message)
         (press! frame #\k #:command? #t #:in (message-canvas-of message))
         (check-false (send frame get-painter)))))
+
+  (test-case "resting on the commit button tells what it does and its shortcut"
+    (call-with-window '("a")
+      (λ (frame model message)
+        (define footer (send frame get-footer-canvas))
+        (define tips (send frame get-tips))
+        (define pane (get-field pane footer))
+        (send pane items (send (send frame get-painter) get-type) 300 footer-height 0)
+        (define (move-mouse! x)
+          (send footer on-event (new mouse-event% [event-type 'motion] [x x] [y 22])))
+        (move-mouse! 270)
+        (check-false (send tips get-shown))
+        (send tips open!)
+        (check-equal? (send tips get-shown) (tip "Needs staged files and a message" commit-key))
+        (move-mouse! 150)
+        (check-false (send tips get-shown)))))
 
   (test-case "another color scheme brings new colors"
     (call-with-window '("a")

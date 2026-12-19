@@ -10,9 +10,10 @@
 
 (require racket/list
          racket/match
-         "layout.rkt"
+         "../drawing/layout.rkt"
          "repository.rkt"
-         "parse-git.rkt")
+         "parse-git.rkt"
+         "shortcuts.rkt")
 
 (struct row (change) #:transparent)
 (struct tick (change) #:transparent)
@@ -68,10 +69,12 @@
                     (format "↑~a" (count-of (branch-outgoing branch)))
                     "↑ Publish")
                 (and (branch-remote? branch) (not (branch-detached? branch))
-                     (or (not (branch-destination branch)) (pair? (branch-outgoing branch)))))
+                     (or (not (branch-destination branch)) (pair? (branch-outgoing branch))))
+                (tip "Show commits to push" outgoing-key))
           (list 'incoming
                 (format "↓~a" (count-of (branch-incoming branch)))
-                (pair? (branch-incoming branch)))))
+                (pair? (branch-incoming branch))
+                (tip "Show commits to pull" incoming-key))))
   (define (control-width control) (+ 14 ((type-measure type) 'ui (second control))))
   (define name
     (shorten type 'bold (branch-name branch)
@@ -79,12 +82,13 @@
   (define controls-left (+ margin ((type-measure type) 'bold name) 10))
   (define-values (items right)
     (for/fold ([items '()] [left controls-left]) ([control (in-list controls)])
-      (match-define (list value label promising?) control)
+      (match-define (list value label promising? shown-tip) control)
       (define control-right (+ left (control-width control)))
       (define background (cond [(equal? hovered value) 'hovered] [(eq? shown value) 'selected] [else 'header]))
       (values (list* (fill left (- middle 11) (- control-right left) 22 5 background)
                      (words (+ left 7) middle label 'ui (if promising? 'accent-text 'faint))
                      (target left 0 (- control-right left) header-height value)
+                     (tipped left (- middle 11) (- control-right left) 22 shown-tip)
                      items)
               control-right)))
   (append (list (fill 0 0 width header-height 0 'header)
@@ -137,9 +141,10 @@
   (define discard-label "Discard all…")
   (append (if any?
               (button type discard-label (+ ((type-measure type) 'ui discard-label) (* 2 margin)) middle 'discard-all
-                      #:look 'plain #:hovered hovered)
+                      #:tip (tip "Undo every change, after asking" #f) #:look 'plain #:hovered hovered)
               '())
           (button type "Commit" (- width margin) middle 'commit
+                  #:tip (tip (if committable? "Commit the staged files" "Needs staged files and a message") commit-key)
                   #:look (if committable? 'primary 'disabled) #:hovered hovered)))
 
 (module+ test
