@@ -6,7 +6,7 @@
          scribble/core
          scribble/html-properties
          scribble/manual
-         "../meta.rkt")
+         "../symbol/table.rkt")
 
 (define-runtime-path symbol-list.css "symbol-list.css")
 (define columns (style "SauronSymbols" (list (css-addition symbol-list.css))))

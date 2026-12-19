@@ -4,7 +4,7 @@
          symbols-for)
 (require racket/list
          racket/string
-         "../meta.rkt")
+         "table.rkt")
 
 (struct symbol (name text) #:transparent)
 

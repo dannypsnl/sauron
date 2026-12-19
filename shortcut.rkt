@@ -3,7 +3,7 @@
 (require net/sendurl
          syntax/parse/define
          sauron/jump-to-def
-         sauron/meta
+         sauron/symbol/table
          sauron/collect/api
          sauron/version-control/pusher
          sauron/version-control/panel
