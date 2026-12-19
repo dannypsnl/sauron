@@ -18,7 +18,7 @@
     ignored files stay even when the change to `.gitignore` is discarded
   - git runs in the background; when it fails, its reason is shown in the window and the commit message is kept
   - follows the color scheme, light and dark
-  - Skia is only loaded when the window opens; it runs on macOS, Linux (x86_64) and Windows (x86_64)
+  - Skia is only loaded when the window opens; it runs on macOS, Linux and Windows
 - version control: commit messages are passed to git as typed, quotes and shell syntax in them no longer break
   the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected,
   renamed, copied and conflicted files are listed
