@@ -71,7 +71,7 @@
       (new changes-pane% [model model] [redraw (λ () (redraw! changes-canvas))]))
     (define message-canvas
       (new themed-editor-canvas% [parent content] [editor message]
-           [style '(no-border no-hscroll auto-vscroll)] [horizontal-inset 10] [vertical-inset 8]))
+           [style '(no-border no-hscroll auto-vscroll)] [horizontal-inset 12] [vertical-inset 8]))
     (define footer-pane
       (new footer-pane% [model model] [redraw (λ () (redraw! footer-canvas))]
            [get-message (λ () (send message get-text))] [commit (λ () (commit!))]))
@@ -98,15 +98,16 @@
 
     (define (start-drawing!)
       (set! painter (make-painter))
+      (define (current-painter) painter)
       (set! changes-canvas
-            (make-pane-canvas content changes-pane get-painter #:on-error give-up!
+            (make-pane-canvas content changes-pane current-painter #:on-error give-up!
                               #:on-double-click (λ (x y) (when (send changes-pane change-at x y) (open-selected!)))
                               #:on-right-click show-menu!))
-      (set! footer-canvas (make-pane-canvas content footer-pane get-painter #:on-error give-up!))
-      (set! page-canvas (make-pane-canvas content page-pane get-painter #:on-error give-up!))
+      (set! footer-canvas (make-pane-canvas content footer-pane current-painter #:on-error give-up!))
+      (set! page-canvas (make-pane-canvas content page-pane current-painter #:on-error give-up!))
       (send content change-children
             (λ (_) (list changes-canvas message-canvas footer-canvas page-canvas))))
-    (define (get-painter) painter)
+    (define/public (get-painter) painter)
     (define (give-up! e)
       (queue-callback (λ () (show-unavailable! (exn-message e)))))
 
@@ -318,6 +319,17 @@
         (press! frame 'escape)
         (send frame prepare!)
         (check-equal? (send message get-text) "draft"))))
+
+  (test-case "another color scheme brings new colors"
+    (call-with-window '("a")
+      (λ (frame model message)
+        (define before (send frame get-painter))
+        (define mode (preferences:get 'framework:white-on-black-mode?))
+        (preferences:set 'framework:white-on-black-mode? (not (color-prefs:white-on-black-color-scheme?)))
+        (let drain () (when (yield) (drain)))
+        (check-not-eq? (send frame get-painter) before)
+        (preferences:set 'framework:white-on-black-mode? mode)
+        (let drain () (when (yield) (drain))))))
 
   (test-case "the reason is told when skia or the gpu cannot be used, the next opening tries again"
     (call-with-window '("a")

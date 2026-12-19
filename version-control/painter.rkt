@@ -104,3 +104,78 @@
     (define/public (close!)
       (send writer close!)
       (for-each sk:skia-close! (list* outline mark (hash-values paints))))))
+
+(module+ test
+  (require rackunit
+           sauron/version-control/changes-view
+           sauron/version-control/diff
+           sauron/version-control/model
+           sauron/version-control/page-view
+           sauron/version-control/parse-git
+           sauron/version-control/repository
+           "test-repository.rkt")
+
+  (define (call-with-scheme dark? use)
+    (call-with-repository
+     (λ ()
+       (define before (preferences:get 'framework:white-on-black-mode?))
+       (dynamic-wind
+        (λ () (preferences:set 'framework:white-on-black-mode? dark?))
+        use
+        (λ () (preferences:set 'framework:white-on-black-mode? before))))))
+
+  (define (paint items)
+    (define painter (new painter%))
+    (begin0
+      (sk:with-skia ([surface (sk:make-surface 400 400)])
+        (send painter paint! (sk:surface-canvas surface) (if (procedure? items) (items (send painter get-type)) items))
+        (sk:surface->rgba-bytes surface))
+      (send painter close!)))
+  (define (pixel pixels x y)
+    (bytes->list (subbytes pixels (* 4 (+ x (* y 400))) (+ 3 (* 4 (+ x (* y 400)))))))
+
+  (define changes
+    (for/list ([kind '(added modified deleted renamed conflict)] [staged '(all part none all none)])
+      (change kind staged (format "folder/~a" kind) (and (eq? kind 'renamed) "old"))))
+  (define (changes-in type)
+    (changes-view type 400 400
+                  #:branch (branch "main" #f #t "origin/main" "origin/main" (list (commit "a" "b" "c")) '())
+                  #:changes changes #:staged 'part #:selected (first changes) #:shown 'diff
+                  #:status '(failed . "Commit failed") #:hovered 'incoming #:scroll 0))
+  (define ((page-in row) type)
+    (page-view type 400 400 (page "key" "title" "detail" (action "Push" #t) (vector row) #f)
+               #:hovered 'go-ahead #:scroll 0 #:scroll-x 0))
+
+  (for ([dark? '(#t #f)])
+    (test-case (format "everything that is laid out can be painted ~a" (if dark? "dark" "light"))
+      (call-with-scheme dark?
+        (λ ()
+          (for ([view (list* changes-in
+                             (λ (type) (footer-view type 400 #:any? #t #:staged-count 1 #:committable? #f #:hovered #f))
+                             (page-in (commit "abc" "subject" "origin"))
+                             (for/list ([kind '(context added removed hunk remark)])
+                               (page-in (diff-line kind 1 1 "中文 text"))))])
+            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel (paint view) x 19)))) 1)))))))
+
+  (test-case "the colors follow the color scheme"
+    (define (background-of dark?)
+      (call-with-scheme dark? (λ () (apply + (pixel (paint (list (fill 0 0 400 400 0 'background))) 200 200)))))
+    (check-true (< (background-of #t) 200))
+    (check-true (> (background-of #f) 600)))
+
+  (test-case "what is clipped stays inside, the next items are not clipped"
+    (call-with-scheme #f
+      (λ ()
+        (define pixels
+          (paint (list (fill 0 0 400 400 0 'background)
+                       (clip 0 0 100 100 (list (fill 0 0 400 400 0 'accent)))
+                       (fill 300 300 50 50 0 'accent))))
+        (check-equal? (pixel pixels 50 50) '(70 120 240))
+        (check-equal? (pixel pixels 320 320) '(70 120 240))
+        (check-not-equal? (pixel pixels 200 200) '(70 120 240)))))
+
+  (test-case "checkboxes tell all, part and none apart"
+    (define boxes
+      (for/list ([staged '(all part none)])
+        (paint (list (fill 0 0 400 400 0 'background) (checkbox 10 20 14 staged)))))
+    (check-equal? (length (remove-duplicates boxes)) 3)))
