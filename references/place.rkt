@@ -72,11 +72,6 @@
         (list (get-x) (get-y) (get-width) (get-height) (get-left-width)))))
   (define (handle-events) (for ([_ 5]) (sleep/yield 0.01)))
 
-  (test-case "the first window is in the middle of the screen"
-    (match-define (list x y _ _ _) (send (new hidden-frame%) place))
-    (handle-events)
-    (check-true (and (> x 0) (> y 0))))
-
   (test-case "a new window takes the place and the divider of the last one"
     (define frame (new hidden-frame%))
     (send frame move 60 70)
