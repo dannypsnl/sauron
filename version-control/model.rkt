@@ -36,7 +36,6 @@
     (define latest-diff #f)
 
     (define/public (get-repository) current)
-    (define/public (get-problem) problem)
     (define/public (get-selected) selected)
     (define/public (get-activity) (or remote-activity local-activity))
     (define/public (get-failure) (and last-failure (failure-title last-failure)))
@@ -290,7 +289,7 @@
       (match* (shown selected-diff)
         [((or 'outgoing 'incoming) _) (commits-page shown)]
         [('failure _) (page last-failure (failure-title last-failure) #f #f (failure-rows last-failure) #f)]
-        [('diff #f) (page 'nothing #f #f #f (vector) (and current (null? (changes)) "Nothing has changed"))]
+        [('diff #f) (page 'nothing #f #f #f (vector) (cond [(not current) problem] [(null? (changes)) "Nothing has changed"] [else #f]))]
         [('diff (cons (change _ _ filename renamed-from) (diff lines note)))
          (page filename filename renamed-from #f lines note)]))))
 
@@ -421,7 +420,7 @@
           (send model refresh!)
           (settle! model)
           (check-false (send model get-repository))
-          (check-regexp-match reason (send model get-problem)))
+          (check-regexp-match reason (page-note (send model current-page))))
         (delete-directory elsewhere))))
 
   (define (staged-files)
