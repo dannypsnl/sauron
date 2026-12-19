@@ -4,7 +4,12 @@
          (struct-out repository)
          (struct-out branch)
          (struct-out commit)
-         most-commits)
+         most-commits
+         in-bulk?
+         stage!
+         stage-all!
+         unstage!
+         unstage-all!)
 
 (require sauron/cmd/execute
          sauron/version-control/parse-git)
@@ -56,6 +61,36 @@
            (format "--max-count=~a" most-commits) range))
   (for/list ([entry (in-list (string-split (or log "") "\0"))])
     (apply commit (string-split entry "\u1f" #:trim? #f))))
+
+(define (stage! root changed)
+  (match-define (change _ _ filename renamed-from) changed)
+  (when renamed-from
+    (git-output root "update-index" "--force-remove" "--" renamed-from))
+  (git-output root "--literal-pathspecs" "add" "--" filename))
+
+(define (unstage! root changed)
+  (match-define (change _ _ filename renamed-from) changed)
+  (apply git-output root "--literal-pathspecs" "reset" "--quiet" "--" filename
+         (if renamed-from (list renamed-from) '())))
+
+(define (stage-all! root changes)
+  (if (andmap in-bulk? changes)
+      (git-output root "add" "--all")
+      (for ([changed (in-list changes)] #:when (in-bulk? changed))
+        (stage! root changed))))
+
+(define (unstage-all! root changes)
+  (if (andmap in-bulk? changes)
+      (git-output root "reset" "--quiet" "--" ".")
+      (for ([changed (in-list changes)] #:when (in-bulk? changed))
+        (unstage! root changed))))
+
+(define (in-bulk? changed)
+  (not (or (eq? (change-kind changed) 'conflict)
+           (nested-repository? (change-filename changed)))))
+
+(define (nested-repository? filename)
+  (string-suffix? filename "/"))
 
 (module+ test
   (require rackunit
@@ -124,4 +159,91 @@
         (git "checkout" "--detach")
         (define current (repository-branch (read-current)))
         (check-true (branch-detached? current))
-        (check-equal? (branch-name current) (string-trim (git "rev-parse" "--short" "HEAD")))))))
+        (check-equal? (branch-name current) (string-trim (git "rev-parse" "--short" "HEAD"))))))
+
+  (define (status) (string-split (git "status" "--short" "--untracked-files=all" "-z") "\0"))
+  (define (only-change) (first (repository-changes (read-current))))
+
+  (define (check-round-trip prepare #:name name #:staged staged #:unstaged unstaged)
+    (call-with-repository
+     (λ ()
+       (display-to-file "1\n2\n3\n4\n" "old.txt")
+       (git "add" "old.txt")
+       (git "commit" "-m" "first")
+       (prepare)
+       (define changed (only-change))
+       (check-equal? (change-filename changed) name)
+       (for ([act (list stage! unstage!)] [expected (list staged unstaged)])
+         (act (current-directory) changed)
+         (check-equal? (status) expected))
+       (stage-all! (current-directory) (repository-changes (read-current)))
+       (check-equal? (status) staged)
+       (unstage-all! (current-directory) (repository-changes (read-current)))
+       (check-equal? (status) unstaged))))
+
+  (test-case "staging a renamed file covers both of its names"
+    (check-round-trip (λ () (git "mv" "old.txt" "new.txt"))
+                      #:name "new.txt"
+                      #:staged '("R  new.txt" "old.txt")
+                      #:unstaged '(" D old.txt" "?? new.txt")))
+  (test-case "staging a renamed and then modified file"
+    (check-round-trip (λ ()
+                        (git "mv" "old.txt" "new.txt")
+                        (display-to-file "5\n" "new.txt" #:exists 'append))
+                      #:name "new.txt"
+                      #:staged '("R  new.txt" "old.txt")
+                      #:unstaged '(" D old.txt" "?? new.txt")))
+  (test-case "staging a file moved into a directory named after it"
+    (check-round-trip (λ ()
+                        (git "mv" "old.txt" "new.txt")
+                        (make-directory "old.txt")
+                        (git "mv" "new.txt" "old.txt/new.txt"))
+                      #:name "old.txt/new.txt"
+                      #:staged '("R  old.txt/new.txt" "old.txt")
+                      #:unstaged '(" D old.txt" "?? old.txt/new.txt")))
+  (test-case "staging a deleted file"
+    (check-round-trip (λ () (delete-file "old.txt"))
+                      #:name "old.txt"
+                      #:staged '("D  old.txt")
+                      #:unstaged '(" D old.txt")))
+  (for ([name '("two words.txt" "it's.txt" "中文.txt" "-dash.txt" "*.txt" ":(top)x" "$(touch injected).txt")])
+    (test-case (format "staging a file with a special name: ~a" name)
+      (check-round-trip (λ () (display-to-file "" name))
+                        #:name name
+                        #:staged (list (string-append "A  " name))
+                        #:unstaged (list (string-append "?? " name)))))
+
+  (test-case "unstaging a copied file leaves its origin alone"
+    (call-with-repository
+     (λ ()
+       (git "config" "status.renames" "copies")
+       (display-to-file "1\n2\n3\n4\n" "origin.txt")
+       (git "add" "origin.txt")
+       (git "commit" "-m" "first")
+       (copy-file "origin.txt" "copy.txt")
+       (display-to-file "5\n" "origin.txt" #:exists 'append)
+       (git "add" ".")
+       (check-equal? (status) '("C  copy.txt" "origin.txt" "M  origin.txt"))
+       (unstage! (current-directory) (only-change))
+       (check-equal? (status) '("M  origin.txt" "?? copy.txt")))))
+
+  (test-case "staging works before the first commit"
+    (call-with-repository
+     (λ ()
+       (display-to-file "" "a.txt")
+       (stage! (current-directory) (only-change))
+       (check-equal? (status) '("A  a.txt"))
+       (unstage-all! (current-directory) (repository-changes (read-current)))
+       (check-equal? (status) '("?? a.txt")))))
+
+  (test-case "a conflict is resolved by staging the file, staging all leaves conflicts and other repositories out"
+    (call-with-conflict
+     (λ ()
+       (git "init" "nested")
+       (display-to-file "" "new.txt")
+       (stage-all! (current-directory) (repository-changes (read-current)))
+       (check-equal? (status) '("AA both.txt" "A  new.txt" "?? nested/"))
+       (unstage-all! (current-directory) (repository-changes (read-current)))
+       (check-equal? (status) '("AA both.txt" "?? nested/" "?? new.txt"))
+       (stage! (current-directory) (only-change))
+       (check-equal? (first (status)) "M  both.txt")))))

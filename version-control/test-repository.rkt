@@ -3,6 +3,7 @@
 (provide git
          call-with-repository
          call-with-clone
+         call-with-conflict
          commit-file
          (struct-out dialog)
          dialogs-during)
@@ -67,6 +68,21 @@
      (parameterize ([current-directory mine])
        (for-each commit-file ahead)
        (use)))))
+
+(define (call-with-conflict use)
+  (call-with-repository
+   (λ ()
+     (git "commit" "--allow-empty" "-m" "first")
+     (for ([side '("theirs" "ours")])
+       (git "checkout" "-b" side (git-root-commit))
+       (display-to-file side "both.txt")
+       (git "add" "both.txt")
+       (git "commit" "-m" side))
+     (with-handlers ([exn:fail? void])
+       (git "merge" "theirs"))
+     (use))))
+(define (git-root-commit)
+  (string-trim (git "rev-list" "--max-parents=0" "HEAD")))
 
 (struct dialog (title message buttons style) #:transparent)
 
