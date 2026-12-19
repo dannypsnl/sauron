@@ -131,16 +131,15 @@
    (list (target 0 top width height (row changed))
          (target 0 top (- name-left 4) height (tick changed)))))
 
-(define (footer-view type width #:any? any? #:staged-count staged-count #:committable? committable?
+(define (footer-view type width #:any? any? #:committable? committable?
                      #:hovered hovered)
   (define middle (/ footer-height 2))
-  (define label (if (zero? staged-count) "Commit" (format "Commit ~a" staged-count)))
   (define discard-label "Discard all…")
   (append (if any?
               (button type discard-label (+ ((type-measure type) 'ui discard-label) (* 2 margin)) middle 'discard-all
                       #:look 'plain #:hovered hovered)
               '())
-          (button type label (- width margin) middle 'commit
+          (button type "Commit" (- width margin) middle 'commit
                   #:look (if committable? 'primary 'disabled) #:hovered hovered)))
 
 (module+ test

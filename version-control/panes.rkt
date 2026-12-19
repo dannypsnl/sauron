@@ -149,7 +149,6 @@
     (define/override (view)
       (footer-view type width
                    #:any? (pair? (send model changes))
-                   #:staged-count (send model staged-count)
                    #:committable? (send model can-commit? (get-message))
                    #:hovered hovered))
 

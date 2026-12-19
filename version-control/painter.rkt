@@ -151,7 +151,7 @@
       (call-with-scheme dark?
         (λ ()
           (for ([view (list* changes-in
-                             (λ (type) (footer-view type 400 #:any? #t #:staged-count 1 #:committable? #f #:hovered #f))
+                             (λ (type) (footer-view type 400 #:any? #t #:committable? #f #:hovered #f))
                              (page-in (commit "abc" "subject" "origin"))
                              (for/list ([kind '(context added removed hunk remark)])
                                (page-in (diff-line kind 1 1 "中文 text"))))])
