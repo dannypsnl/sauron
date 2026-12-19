@@ -12,9 +12,9 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+y} show/hide files viewer (Linux, MacOS only)}
  @item{@litchar{c+s+y} show/hide files viewer (Windows only)}
  ;;; version control
- @item{@litchar{c+k} version control, open commit editor}
- @item{@litchar{c+s+k} commits push}
- @item{@litchar{c+s+p} commits pull}
+ @item{@litchar{c+k} open the version control window}
+ @item{@litchar{c+s+k} list the commits to push}
+ @item{@litchar{c+s+p} list the commits to pull}
  ;;; refactor
  @item{@litchar{c+r} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
@@ -48,30 +48,29 @@ REPL panel helps users quickly testing their ideas, it has a few key bindings ca
 
 @section{Version Control}
 
-You can use @litchar{c+k} open version control panel, once open the panel, it has two part:
-
-@subsection{commit message editor}
-
-You can type commit message in this editor, use c+<enter> to commit all ready files. If the commit fails, git's reason is shown and the message is kept.
+@litchar{c+k} opens the version control window of the current project. The changed files are on the left, the diff of the selected file is on the right. The window needs a GPU; when it cannot be used, the window tells why.
 
 @subsection{Changed files}
 
-Changed files would show below of the commit editor, they were clickable. Clicked means ready to commit, else is not.
-
-It has three buttons for quick modify as the following list.
+The letter behind a file tells what happened to it: @litchar{M} modified, @litchar{A} added, @litchar{D} deleted, @litchar{R} renamed, with the old name below, and @litchar{U} in conflict. The checkbox stages and unstages the file, a dash means that only a part of it is staged. The checkbox at the top is for all files.
 
 @itemlist[
- @item{select all}
- @item{unselect all}
- @item{clean up: revert all changes and delete new files, after listing them and asking for confirmation}
+ @item{@litchar{<up>} and @litchar{<down>} choose a file}
+ @item{@litchar{<space>} stages or unstages it}
+ @item{@litchar{<enter>} or a double click opens it in DrRacket}
+ @item{@litchar{<tab>} switches between the files and the commit message}
+ @item{@litchar{<esc>} closes the window, the commit message is kept}
  ]
+
+A right click on a file offers to discard its changes, @emph{Discard all…} discards the changes of all files and deletes the new ones. Both ask for confirmation first.
+
+@subsection{Commit}
+
+Write the commit message below the files, and use @litchar{c+enter} or the button to commit what is staged. If the commit fails, git's reason is shown and the message is kept.
 
 @subsection{Push/Pull}
 
-@itemlist[
- @item{@litchar{c+s+k} commits push, after showing the commits the remote does not have; a branch without upstream is created on the remote and tracked}
- @item{@litchar{c+s+p} commits pull, after showing the commits the remote has and you do not}
- ]
+@litchar{↑1} next to the name of the branch means that one commit can be pushed, @litchar{↓1} that one can be pulled. A click, or @litchar{c+s+k} and @litchar{c+s+p}, fetches and lists these commits; nothing is pushed or pulled before you click the button above the list. A branch that was never pushed shows that it can be published: it is created on the remote and tracked.
 
 @section{Project Management}
 

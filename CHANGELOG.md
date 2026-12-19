@@ -8,17 +8,21 @@
   - every Greek letter by name (`\alpha`, `\Alpha`), composed symbols (`\->`, `\=>`, `\|->`, `\:=`, `\_1`),
     descriptive names (`\therefore`, `\compose`) and DrRacket's TeX names
 - the autocompletion menu follows the color scheme, its text no longer takes the color of nearby code
+- a new version control window on c+k, drawn by [Skia](https://github.com/soegaard/skia-for-racket) on the GPU
+  - the changed files with the kind of their change on the left, the diff of the selected one on the right;
+    a checkbox stages and unstages, a dash means partly staged
+  - `↑1` and `↓1` next to the branch (also c+s+k and c+s+p) list the commits to push or to pull, a button goes ahead;
+    a branch that was never pushed is published
+  - up and down choose a file, space stages it, enter or a double click opens it, c+enter commits, escape closes
+  - "Discard all…" replaces "clean up", a right click discards one file; both ask first and name the files,
+    ignored files stay even when the change to `.gitignore` is discarded
+  - git runs in the background; when it fails, its reason is shown in the window and the commit message is kept
+  - follows the color scheme, light and dark
+  - Skia is only loaded when the window opens; it runs on macOS, Linux (x86_64) and Windows (x86_64)
 - version control: commit messages are passed to git as typed, quotes and shell syntax in them no longer break
-  the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected
+  the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected,
+  renamed, copied and conflicted files are listed
 - git commands with a lot of output no longer freeze DrRacket
-- version control: a failed commit keeps the message and shows git's reason
-- version control: the panel opens when files are renamed, copied, conflicted or changed again after being selected;
-  a renamed file is listed by its new name, selecting or unselecting it covers the old name too
-- version control: clean up lists the files that will lose their changes or be deleted and asks first,
-  ignored files stay even when the change to `.gitignore` is cleaned up
-- c+s+p shows the incoming commits under the title "Pull Commits", c+s+k the outgoing ones; both say when there is
-  nothing to do and show git's reason when fetch, push or pull fails
-  - pushing a branch without upstream creates it on the remote and tracks it
 
 ### v1.6.1
 
