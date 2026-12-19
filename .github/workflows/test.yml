@@ -23,7 +23,7 @@ jobs:
     strategy:
       matrix:
         variant: ["CS"]
-        version: ["stable", "current"]
+        version: ["9.3"]
     steps:
       - uses: actions/checkout@master
       - name: Setup Racket
