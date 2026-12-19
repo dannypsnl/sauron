@@ -330,7 +330,7 @@
        (match-define (list (dialog title message buttons style))
          (dialogs-during (λ () (press "clean up" panel)) #:answer 1))
        (check-equal? title "Clean Up")
-       (check-equal? buttons '("clean up" "cancel" #f))
+       (check-equal? buttons '("clean up" "Cancel" #f))
        (check-not-false (member 'default=2 style))
        (match-define (list* _ _ "" files) (string-split message "\n" #:trim? #f))
        (check-equal? (sort files string<?)

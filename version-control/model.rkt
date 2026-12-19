@@ -7,11 +7,14 @@
 (require framework/preferences
          sauron/version-control/repository
          sauron/version-control/parse-git
-         sauron/version-control/diff)
+         sauron/version-control/diff
+         sauron/version-control/dialog)
 
 (struct page (key title detail action rows note) #:transparent)
 (struct action (label enabled?) #:transparent)
 (struct failure (title rows))
+
+(define most-files-named 30)
 
 (define model%
   (class object%
@@ -201,6 +204,34 @@
         (refresh!)
         (on-change)))
 
+    (define/public (ask-discard! changed)
+      (match-define (change kind _ filename renamed-from) changed)
+      (when (confirm? "Discard Changes"
+                      (format "~a\n\n~a This cannot be undone."
+                              filename
+                              (cond
+                                [(eq? kind 'added) "The file will be deleted."]
+                                [renamed-from (format "It will be ~a again, changes to it will be lost." renamed-from)]
+                                [else "Its changes will be lost."]))
+                      "Discard"
+                      #:style '(default=2 caution))
+        (change-index! "Discard failed" (λ (root) (discard! root changed)))))
+
+    (define/public (ask-discard-all!)
+      (define root (repository-root current))
+      (run-on index-worker
+              (λ () (files-to-lose root))
+              (λ (files)
+                (when (and (pair? files)
+                           (confirm? "Discard All Changes"
+                                     (format "~a will be reverted or deleted. This cannot be undone.\n\n~a"
+                                             (counted (length files) "file")
+                                             (named files))
+                                     "Discard All"
+                                     #:style '(default=2 caution)))
+                  (change-index! "Discard failed" discard-all!)))
+              (failing-with "Discard failed")))
+
     (define/public (show-commits! direction)
       (when current
         (set! steps-taken (add1 steps-taken))
@@ -266,6 +297,13 @@
 (define (counted number noun)
   (format "~a~a ~a~a"
           number (if (= number most-commits) "+" "") noun (if (= number 1) "" "s")))
+
+(define (named files)
+  (define unnamed (- (length files) most-files-named))
+  (string-join (if (positive? unnamed)
+                   (append (take files most-files-named) (list (format "… and ~a more" unnamed)))
+                   files)
+               "\n"))
 
 (module+ test
   (require rackunit
@@ -589,4 +627,53 @@
         (send model move! 1)
         (settle! model)
         (check-equal? (title model) "new")
-        (check-equal? (send model get-failure) "Fetch failed")))))
+        (check-equal? (send model get-failure) "Fetch failed"))))
+
+  (for ([answer '(2 #f)])
+    (test-case (format "discarding does nothing when the answer is ~a" answer)
+      (call-with-files '("a" "b")
+        (λ ()
+          (define model (open-model))
+          (define dialogs
+            (dialogs-during (λ ()
+                              (send model ask-discard-all!)
+                              (settle! model)
+                              (send model ask-discard! (first (send model changes)))
+                              (settle! model))
+                            #:answer answer))
+          (check-equal? (map dialog-title dialogs) '("Discard All Changes" "Discard Changes"))
+          (for ([asked dialogs])
+            (check-not-false (member 'default=2 (dialog-style asked)))
+            (check-equal? (second (dialog-buttons asked)) "Cancel"))
+          (check-equal? (names model) '("a" "b"))
+          (check-true (and (file-exists? "a") (file-exists? "b")))))))
+
+  (test-case "discarding one file leaves the others"
+    (call-with-files '("a" "b")
+      (λ ()
+        (define model (open-model))
+        (match-define (list (dialog _ message _ _))
+          (dialogs-during (λ () (send model ask-discard! (second (send model changes)))) #:answer 1))
+        (settle! model)
+        (check-regexp-match #rx"^b\n.*deleted" message)
+        (check-equal? (names model) '("a"))
+        (check-false (file-exists? "b")))))
+
+  (test-case "discarding all names the files first, not more than fit on the screen"
+    (call-with-files (for/list ([i 45]) (format "file-~a" i))
+      (λ ()
+        (define model (open-model))
+        (match-define (list (dialog _ message _ _))
+          (dialogs-during (λ () (send model ask-discard-all!) (settle! model)) #:answer 1))
+        (check-regexp-match #rx"^45 files .*\n\nfile-0\n.*… and 15 more$" message)
+        (check-equal? (names model) '()))))
+
+  (test-case "git's reason is shown when discarding fails"
+    (call-with-files '("a")
+      (λ ()
+        (git "add" "a")
+        (define model (open-model))
+        (display-to-file "" ".git/index.lock")
+        (dialogs-during (λ () (send model ask-discard! (first (send model changes))) (settle! model)) #:answer 1)
+        (check-equal? (title model) "Discard failed")
+        (check-regexp-match #rx"index.lock" (string-join (texts model)))))))

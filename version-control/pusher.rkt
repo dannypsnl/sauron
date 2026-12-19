@@ -69,7 +69,7 @@
       (λ ()
         (match-define (list (dialog title message buttons _)) (shown-by "push" #:answer 1))
         (check-equal? title "Push Commits")
-        (check-equal? buttons '("push" "cancel" #f))
+        (check-equal? buttons '("push" "Cancel" #f))
         (check-equal? (subjects-in message) '("add b" "add a"))
         (check-equal? (remote-subjects "main") '("add b" "add a" "add first")))))
 
@@ -78,7 +78,7 @@
       (λ ()
         (match-define (list (dialog title message buttons _)) (shown-by "pull" #:answer 1))
         (check-equal? title "Pull Commits")
-        (check-equal? buttons '("pull" "cancel" #f))
+        (check-equal? buttons '("pull" "Cancel" #f))
         (check-equal? (subjects-in message) '("add d" "add c"))
         (check-equal? (local-subjects) '("add d" "add c" "add first")))))
 
