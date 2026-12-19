@@ -1,0 +1,25 @@
+#lang racket/gui
+(provide test-screen%)
+
+(define test-screen%
+  (class editor-admin%
+    (define dc (new bitmap-dc% [bitmap (make-bitmap 400 300)]))
+    (super-new)
+    (define/override (get-dc [x #f] [y #f])
+      (when x (set-box! x 0))
+      (when y (set-box! y 0))
+      dc)
+    (define/override (get-view x y w h [full? #f])
+      (when x (set-box! x 0))
+      (when y (set-box! y 0))
+      (when w (set-box! w 400))
+      (when h (set-box! h 300)))
+    (define/override (get-max-view x y w h [full? #f]) (get-view x y w h full?))
+    (field [scrolled-to-x #f])
+    (define/override (scroll-to x y w h [refresh? #t] [bias 'none])
+      (set! scrolled-to-x x)
+      #f)
+    (define/override (grab-caret [domain 'global]) (void))
+    (define/override (resized refresh?) (void))
+    (define/override (needs-update x y w h) (void))
+    (define/override (update-cursor) (void))))

@@ -2,7 +2,8 @@
 (provide inline-rename-mixin
          inline-rename<%>)
 (require framework
-         "occurrences.rkt")
+         "occurrences.rkt"
+         "../overlay.rkt")
 
 (define inline-rename<%>
   (interface () start-rename renaming?))
@@ -12,15 +13,6 @@
 
 (struct session (origin occurrences field line-height original-snips right-padding bottom-padding))
 (struct original-snip (start end style top))
-
-(define (mix from to amount)
-  (define (channel get)
-    (exact-round (+ (* (- 1 amount) (get from)) (* amount (get to)))))
-  (make-color (channel (λ (c) (send c red)))
-              (channel (λ (c) (send c green)))
-              (channel (λ (c) (send c blue)))))
-(define (background-color) (color-prefs:lookup-in-color-scheme 'framework:basic-canvas-background))
-(define field-tint (make-color 70 120 240))
 
 (define line-breaking-keys-ignored
   (let ([keymap (new keymap%)])
@@ -34,17 +26,6 @@
                        (keymap:get-user) (keymap:get-global) (keymap:get-editor))])
     (send keymap chain-to-keymap chained #f))
   keymap)
-
-(define (plain-character? event)
-  (define key (send event get-key-code))
-  (and (char? key)
-       (or (char-graphic? key) (char=? key #\space))
-       (or (send event get-control+meta-is-altgr)
-           (not (or (send event get-meta-down)
-                    (send event get-control-down)
-                    (and (send event get-alt-down) (not (option-types-characters?))))))))
-(define (option-types-characters?)
-  (and (eq? (system-type 'os) 'macosx) (not (special-option-key))))
 
 (define field-text%
   (class text%
@@ -91,7 +72,7 @@
 (define inline-rename-mixin
   (mixin (racket:text<%>) (inline-rename<%>)
     (inherit position-location position-paragraph paragraph-start-position paragraph-end-position
-             last-paragraph position-line line-location get-extent
+             last-paragraph position-line line-location
              get-snip-location find-snip get-text get-dc get-admin get-style-list
              insert delete change-style begin-edit-sequence end-edit-sequence
              dc-location-to-editor-location scroll-editor-to hide-caret caret-hidden?
@@ -186,19 +167,13 @@
       (make-room-for-field!))
     (define/private (make-room-for-field!)
       (define paragraph (position-paragraph (occurrence-start (session-origin current))))
-      (define last? (= paragraph (last-paragraph)))
       (define-values (left _top) (field-location))
       (define-values (width height) (field-size))
-      (define room (+ height (* 2 padding)))
-      (define-values (_left _top-padding right-padding _bottom) (get-padding))
-      (define extent (box 0))
-      (get-extent extent #f)
-      (unless last?
-        (heighten-line! paragraph (+ (session-line-height current) room)))
-      (pad! (max (session-right-padding current)
-                 (- (+ left width frame-width) (- (unbox extent) right-padding)))
-            (+ (session-bottom-padding current) (if last? room 0)))
+      (unless (= paragraph (last-paragraph))
+        (heighten-line! paragraph (+ (session-line-height current) height (* 2 padding))))
       (define-values (_x top) (field-location))
+      (pad-to-show! this (+ left width frame-width) (+ top height padding)
+                    (session-right-padding current) (session-bottom-padding current))
       (scroll-editor-to (+ left (send (session-field current) caret-x)) top
                         frame-width (+ height padding) #t 'none))
     (define/private (pad! right bottom)
@@ -252,8 +227,8 @@
           (for/list ([s (in-list (session-original-snips current))])
             (match-define (original-snip from to _style _top) s)
             (struct-copy original-snip s
-                         [start (if (< from start) from (moved from))]
-                         [end (if (<= to start) to (moved to))])))
+              [start (if (< from start) from (moved from))]
+              [end (if (<= to start) to (moved to))])))
         (set! current (struct-copy session current [original-snips snips]))
         (queue-callback (λ () (cancel-rename)))))
     (define/augment (after-insert start len)
@@ -328,7 +303,7 @@
 
       (define-values (x y) (field-location))
       (define-values (w h) (field-size))
-      (send dc set-brush (mix background field-tint 0.2) 'solid)
+      (send dc set-brush (mix background highlight-tint 0.2) 'solid)
       (send dc draw-rounded-rectangle (+ x dx (- frame-width)) (+ y dy -1)
             (+ w (* 2 frame-width)) (+ h 2) 3)
 
@@ -368,41 +343,19 @@
       (send dc set-pen background 1 'transparent))))
 
 (module+ test
-  (require rackunit)
+  (require rackunit
+           "../test-screen.rkt")
 
   (define code "(define a 1)\n(let loop ([x a])\n  (loop x))\n(list 1)\n")
   (define occurrences-of-loop
     (for/list ([range (in-list (regexp-match-positions* #rx"loop" code))])
       (occurrence (car range) (cdr range))))
 
-  (define offscreen-admin%
-    (class editor-admin%
-      (define dc (new bitmap-dc% [bitmap (make-bitmap 400 300)]))
-      (super-new)
-      (define/override (get-dc [x #f] [y #f])
-        (when x (set-box! x 0))
-        (when y (set-box! y 0))
-        dc)
-      (define/override (get-view x y w h [full? #f])
-        (when x (set-box! x 0))
-        (when y (set-box! y 0))
-        (when w (set-box! w 400))
-        (when h (set-box! h 300)))
-      (define/override (get-max-view x y w h [full? #f]) (get-view x y w h full?))
-      (field [scrolled-to-x #f])
-      (define/override (scroll-to x y w h [refresh? #t] [bias 'none])
-        (set! scrolled-to-x x)
-        #f)
-      (define/override (grab-caret [domain 'global]) (void))
-      (define/override (resized refresh?) (void))
-      (define/override (needs-update x y w h) (void))
-      (define/override (update-cursor) (void))))
-
   (define (open-editor code)
     (define editor (new (inline-rename-mixin racket:text%)))
     (send editor insert code)
     (send editor set-max-undo-history 'forever)
-    (send editor set-admin (new offscreen-admin%))
+    (send editor set-admin (new test-screen%))
     (send editor set-modified #f)
     (let wait-for-coloring ()
       (unless (send editor is-lexer-valid?)

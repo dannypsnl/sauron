@@ -101,9 +101,15 @@ For a file under a directory containing @litchar{info.sum}, i.e. a @hyperlink["h
 
 @section{Special symbol(LaTeX/Agda like) support}
 
-Sauron also supports converting input starting from @litchar{\} when entering the space key after these char sequences, this should be helpful for PLT/Math researchers.
+Typing @litchar{\} opens a list of symbols below the cursor, and typing on narrows it: @litchar{\gam} finds γ and Γ, @litchar{\arrow} finds names containing it, e.g. @litchar{\rightarrow}. The up and down keys select, enter, tab or a click inserts, escape closes the list. The list does not open in strings and characters.
 
-@(require "../meta.rkt")
+The space key converts a completely typed name, this should be helpful for PLT/Math researchers.
+
+@(require racket/list "../meta.rkt")
 @(apply itemlist
-        (for/list ([(cmd output-symbol) (in-hash latex-complete)])
-          @(item (litchar (format "\\~a" cmd)) " converts to " (litchar output-symbol))))
+        (for/list ([entries (in-list (sort (group-by cdr (hash->list latex-complete))
+                                           string<? #:key cdar))])
+          (define names (sort (map car entries) string<?))
+          (apply item (litchar (cdar entries)) " "
+                 (add-between (for/list ([name (in-list names)]) (litchar (format "\\~a" name)))
+                              ", "))))
