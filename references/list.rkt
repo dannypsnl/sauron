@@ -95,7 +95,7 @@
         (define y (+ dy (line-location row)))
         (when (eqv? row selected)
           (send dc set-brush (popup-selected-color) 'solid)
-          (send dc draw-rounded-rectangle (+ x 2) y (- (unbox view-width) 4)
+          (send dc draw-rounded-rectangle (+ x 2) y (max 0 (- (unbox view-width) 4))
                 (- (line-location (add1 row)) (line-location row)) 3))
         (match (vector-ref rows row)
           [(? string? name)

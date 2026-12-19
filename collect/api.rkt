@@ -8,6 +8,8 @@
          get-doc
          get-def
          references-to
+         analyzed?
+         unfinished-count
          show-references)
 (require data/queue
          data/interval-map
@@ -149,6 +151,11 @@
 (define (get-def path pos)
   (lookup path (λ (rec) (interval-map-ref (record-defs rec) pos #f))))
 
+(define (analyzed? path)
+  (hash-has-key? (unbox store) path))
+(define (unfinished-count)
+  (locked (+ (hash-count queued) (hash-count running))))
+
 (define (references-to path id)
   (for*/list ([(file rec) (in-hash (unbox store))]
               [references (in-value (hash-ref (record-refs rec) (list path id) #f))]
@@ -234,4 +241,9 @@
                             (+ (position-of "make-record #:doc") (string-length "make-record")))))
 
   (forget collector-path)
-  (check-false (get-def collector-path 0)))
+  (check-false (analyzed? collector-path))
+  (check-equal? (unfinished-count) 0)
+  (check-false (get-def collector-path 0))
+  (check-equal? (unfinished-count) 1)
+  (check-not-false (await-record collector-path))
+  (check-true (analyzed? collector-path)))
