@@ -33,6 +33,9 @@
       (settle! now)
       (cons (fill 0 0 width height 0 'background) (view)))
 
+    (define/public (forget-drawing!)
+      (set!-values (type hovered pressed thumb-grab) (values #f #f #f #f)))
+
     (define/private (furthest)
       (define-values (viewport content) (viewport+content))
       (max 0 (- content viewport)))

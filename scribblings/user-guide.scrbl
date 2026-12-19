@@ -48,7 +48,7 @@ REPL panel helps users quickly testing their ideas, it has a few key bindings ca
 
 @section{Version Control}
 
-@litchar{c+k} opens the version control window of the current project. The changed files are on the left, the diff of the selected file is on the right. The window needs a GPU; when it cannot be used, the window tells why.
+@litchar{c+k} opens the version control window of the current project, @litchar{c+k} in it closes it. The changed files are on the left, the diff of the selected file is on the right. The window needs a GPU; when it cannot be used, the window tells why.
 
 @subsection{Changed files}
 

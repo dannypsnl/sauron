@@ -64,6 +64,7 @@
     (define message (new message-editor% [on-edit (λ () (redraw! footer-canvas))]))
     (define/public (get-model) model)
     (define/public (get-message) message)
+    (define/public (get-changes-pane) changes-pane)
 
     (define content (new split-panel% [parent this]))
     (define changes-pane
@@ -109,6 +110,8 @@
       (queue-callback (λ () (show-unavailable! (exn-message e)))))
 
     (define (close-painter!)
+      (for ([pane (in-list (list changes-pane footer-pane page-pane))])
+        (send pane forget-drawing!))
       (when painter
         (send painter close!))
       (set! painter #f))
@@ -133,7 +136,7 @@
       (queue-callback
        (λ ()
          (when painter
-           (send painter close!)
+           (close-painter!)
            (set! painter (make-painter))
            (redraw-all!)))))
     (for ([name (in-list theme-colors)])
@@ -187,6 +190,7 @@
         [(or #\w #\W) #:when command? (dismiss!) #t]
         [(or #\return 'numpad-enter) #:when command? (commit!) #t]
         [(or #\k #\K) #:when (and command? shifted?) (send model show-commits! 'outgoing) #t]
+        [(or #\k #\K) #:when command? (dismiss!) #t]
         [(or #\p #\P) #:when (and command? shifted?) (send model show-commits! 'incoming) #t]
         [#\tab #:when painter (send (if in-message? changes-canvas message-canvas) focus) #t]
         [_ #:when (or in-message? command?) (super on-subwindow-char receiver event)]
@@ -372,6 +376,29 @@
         (check-not-false (send frame get-painter))
         (check-equal? (canvases) before)
         (check-equal? (send message get-text) "draft"))))
+
+  (test-case "the mouse over a window whose fonts are released does nothing"
+    (call-with-window '("a")
+      (λ (frame model message)
+        (define pane (send frame get-changes-pane))
+        (define painter (send frame get-painter))
+        (send pane items (send painter get-type) 300 300 0)
+        (define (move-mouse!)
+          (send pane point! 20 60)
+          (send pane scroll-by! 0 10)
+          (send pane leave!))
+        (press! frame 'escape)
+        (check-not-exn move-mouse!)
+        (send frame open! #f)
+        (settle! frame)
+        (send pane items (send (send frame get-painter) get-type) 300 300 0)
+        (check-not-exn move-mouse!))))
+
+  (test-case "cmd+k closes the window it opened"
+    (call-with-window '("a")
+      (λ (frame model message)
+        (press! frame #\k #:command? #t #:in (message-canvas-of message))
+        (check-false (send frame get-painter)))))
 
   (test-case "another color scheme brings new colors"
     (call-with-window '("a")
