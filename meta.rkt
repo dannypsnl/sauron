@@ -1,7 +1,10 @@
 #lang racket
 
 (provide latex-complete
-         sauron-names)
+         sauron-names
+         symbol-groups
+         subscripts
+         superscripts)
 (require mrlib/tex-table)
 
 (define shorthand
@@ -190,6 +193,15 @@
 (define sauron-names (apply merge sauron-tables))
 (define latex-complete
   (merge tex subscripts superscripts sauron-names))
+
+(define symbol-groups
+  (list (cons "Greek letters" greek)
+        (cons "Arrows" arrows)
+        (cons "Relations" relations)
+        (cons "Logic" logic)
+        (cons "Sets" sets)
+        (cons "Operators" operators)
+        (cons "Delimiters and marks" delimiters-and-marks)))
 
 (module+ test
   (require rackunit)

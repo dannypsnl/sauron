@@ -105,11 +105,5 @@ Typing @litchar{\} opens a list of symbols below the cursor, and typing on narro
 
 The space key converts a completely typed name, this should be helpful for PLT/Math researchers.
 
-@(require racket/list "../meta.rkt")
-@(apply itemlist
-        (for/list ([entries (in-list (sort (group-by cdr (hash->list latex-complete))
-                                           string<? #:key cdar))])
-          (define names (sort (map car entries) string<?))
-          (apply item (litchar (cdar entries)) " "
-                 (add-between (for/list ([name (in-list names)]) (litchar (format "\\~a" name)))
-                              ", "))))
+@(require "symbol-list.rkt")
+@(symbol-lists)

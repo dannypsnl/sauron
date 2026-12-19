@@ -1,0 +1,24 @@
+.SauronSymbols {
+  columns: 12em;
+  margin: 0 0 1.5em 0;
+  padding: 0;
+}
+
+.SauronSymbols > li {
+  break-inside: avoid;
+  list-style: none;
+  margin: 0;
+  padding: 0.15em 0 0.15em 2em;
+  text-indent: -2em;
+}
+
+.SauronSymbols > li p {
+  margin: 0;
+}
+
+.SauronSymbol {
+  display: inline-block;
+  font-family: 'Fira-Mono', 'STIX Two Math', 'Cambria Math', 'DejaVu Sans', monospace;
+  text-indent: 0;
+  width: 1.6em;
+}
