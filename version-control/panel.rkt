@@ -136,7 +136,8 @@
   (send test-frame show #t))
 
 (module+ test
-  (require rackunit)
+  (require rackunit
+           "test-repository.rkt")
 
   (test-case "file-object will be add to ready if clicked"
     (define frame (new frame% [label "test"]))
@@ -155,34 +156,8 @@
                        [status 'ready]))
     (send ready-fo remove-from-ready))
 
-  (define (git . arguments)
-    (define output (open-output-string))
-    (parameterize ([current-output-port output]
-                   [current-error-port output])
-      (unless (apply system* (find-executable-path "git") arguments)
-        (error 'git "~a: ~a" arguments (get-output-string output))))
-    (get-output-string output))
-
-  (define (call-with-repository use)
-    (define repository (make-temporary-file "sauron~a" 'directory))
-    (parameterize ([current-directory repository]
-                   [current-environment-variables
-                    (environment-variables-copy (current-environment-variables))]
-                   [preferences:low-level-get-preference (λ (name [default (λ () #f)]) (default))]
-                   [preferences:low-level-put-preferences void]
-                   [preferences:current-layer (preferences:new-layer (preferences:current-layer))])
-      (preferences:set-default 'current-project repository path-string?)
-      (unless (equal? (preferences:get 'current-project) repository)
-        (error 'call-with-repository "refusing to run git outside of the temporary repository"))
-      (putenv "GIT_CONFIG_GLOBAL" (path->string (build-path repository ".git" "isolated-config")))
-      (putenv "GIT_CONFIG_NOSYSTEM" "1")
-      (git "init")
-      (git "config" "--global" "user.name" "sauron")
-      (git "config" "--global" "user.email" "sauron@example.com")
-      (dynamic-wind
-       void
-       (λ () (use (λ () (new version-control% [parent (new frame% [label "test"])]))))
-       (λ () (delete-directory/files repository)))))
+  (define (open-panel)
+    (new version-control% [parent (new frame% [label "test"])]))
 
   (define (files-in panel)
     (if (is-a? panel file-object%)
@@ -201,7 +176,7 @@
                    "-m starts with a dash")])
     (test-case (format "the commit message is kept as typed: ~s" message)
       (call-with-repository
-       (λ (open-panel)
+       (λ ()
          (display-to-file "" "a.txt")
          (git "add" "a.txt")
          (commit-with (open-panel) message)
@@ -211,7 +186,7 @@
   (for ([name '("plain.txt" "two words.txt" "it's.txt" "中文.txt" "$(touch injected).txt")])
     (test-case (format "a file can be selected and unselected: ~a" name)
       (call-with-repository
-       (λ (open-panel)
+       (λ ()
          (git "commit" "--allow-empty" "-m" "first")
          (display-to-file "" name)
          (define (staged) (git "diff" "--cached" "--name-only" "-z"))
