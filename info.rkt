@@ -13,6 +13,7 @@
                "raco-new"
                ("drcomplete" #:version "0.1")
                "files-viewer"
+               "tex-table"
                ("drcomplete-filename" #:version "0.2")
                ("drcomplete-required" #:version "0.2")
                ("drcomplete-user-defined" #:version "0.2")
