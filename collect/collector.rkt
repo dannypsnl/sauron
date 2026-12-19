@@ -14,7 +14,7 @@
 
 (define collector%
   (class (annotations-mixin object%)
-    (init-field src)
+    (init-field src text)
 
     (define doc (make-interval-map))
     (define defs (make-interval-map))
@@ -81,16 +81,18 @@
       (make-record #:doc doc
                    #:defs defs
                    #:requires requires
-                   #:refs refs))
+                   #:refs refs
+                   #:text (string->bytes/utf-8 text)))
     (super-new)))
 
 (define (collect-from path ns)
   (define text (new text%))
   (send text load-file path)
-  (define collector (new collector% [src path]))
+  (define content (send text get-text))
+  (define collector (new collector% [src path] [text content]))
   (define-values (src-dir file dir?) (split-path path))
   (log:info "collect-from path: ~a" path)
-  (define in (open-input-string (send text get-text)))
+  (define in (open-input-string content))
   (port-count-lines! in)
 
   (try (define-values (add-syntax done) (make-traversal ns src-dir))

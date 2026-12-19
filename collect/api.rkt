@@ -7,6 +7,7 @@
          require-location?
          get-doc
          get-def
+         references-to
          show-references)
 (require data/queue
          data/interval-map
@@ -14,7 +15,8 @@
          "collector.rkt"
          "record.rkt"
          "../log.rkt"
-         "../project/raco-mod.rkt")
+         "../project/raco-mod.rkt"
+         "../references/group.rkt")
 
 ; NOTE: on a 10-core M-series Mac (Racket 9.3 CS, 154 files), throughput with c parallel
 ; workers was 4.8/6.3/7.6/8.6/8.8/9.1/8.9/8.4 files/s for c = 1/2/3/4/5/6/8/10: expansion
@@ -146,25 +148,27 @@
 (define (get-def path pos)
   (lookup path (λ (rec) (interval-map-ref (record-defs rec) pos #f))))
 
+(define (references-to path id)
+  (for*/list ([(file rec) (in-hash (unbox store))]
+              [references (in-value (hash-ref (record-refs rec) (list path id) #f))]
+              #:when references)
+    (file-references file
+                     (bytes->string/utf-8 (record-text rec))
+                     (for/list ([reference (in-set references)]) (rest reference)))))
+
 (define (show-references editor filename id [parent #f])
-  (define key (list filename id))
   (define references
-    (for/fold ([acc (set)]) ([rec (in-hash-values (unbox store))])
-      (set-union acc (hash-ref (record-refs rec) key (set)))))
+    (append-map file-group-references (group-references (references-to filename id))))
 
   (cond
-    [(set-empty? references)
+    [(empty? references)
      (message-box "No References" (format "No references found for ~a in ~a" id filename))]
     [else
      (define references-choice-frame
        (new frame% [label (format "References of ~a" id)] [width 600] [height 400] [parent parent]))
-     (define refs (set->list references))
      (define choices
-       (for/list ([ref-info (in-list refs)])
-         (match-define (list ref-file start _end) ref-info)
-         (define line (send editor position-line start))
-         (define line-sp (send editor line-start-position line))
-         (format "~a:~a:~a" (path->string ref-file) (add1 line) (- start line-sp))))
+       (for/list ([r (in-list references)])
+         (format "~a:~a:~a" (reference-path r) (add1 (reference-line r)) (reference-column r))))
 
      (define _list-box
        (new list-box%
@@ -177,14 +181,13 @@
             (when (eq? (send event get-event-type) 'list-box-dclick)
               (define selection (send lb get-selection))
               (when selection
-                (match-define (list ref-file start end) (list-ref refs selection))
+                (match-define (reference ref-file start end line column _text)
+                  (list-ref references selection))
                 (send references-choice-frame show #f)
                 (define editor-frame (send+ editor (get-tab) (get-frame)))
                 (prepare-editor-for editor-frame ref-file)
                 (send+ editor-frame (get-editor) (set-position start end))
-                (define line (send editor position-line start))
-                (define line-sp (send editor line-start-position line))
-                (log:info "Jump to reference ~a:~a:~a" ref-file line (- start line-sp)))))]))
+                (log:info "Jump to reference ~a:~a:~a" ref-file line column))))]))
 
      (send references-choice-frame center)
      (send references-choice-frame show #t)
@@ -216,6 +219,14 @@
   (check-equal? (require-location? collector-path (normalize-path file-record))
                 (list record-require-start
                       (+ record-require-start (string-length "\"record.rkt\""))))
+
+  (define record-path (normalize-path file-record))
+  (define in-collector (findf (λ (f) (equal? (file-references-path f) collector-path))
+                              (references-to record-path 'make-record)))
+  (check-equal? (file-references-text in-collector) source)
+  (check-equal? (file-references-spans in-collector)
+                (list (list (position-of "make-record #:doc")
+                            (+ (position-of "make-record #:doc") (string-length "make-record")))))
 
   (forget collector-path)
   (check-false (get-def collector-path 0)))
