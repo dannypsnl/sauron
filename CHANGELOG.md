@@ -16,6 +16,9 @@
   a renamed file is listed by its new name, selecting or unselecting it covers the old name too
 - version control: clean up lists the files that will lose their changes or be deleted and asks first,
   ignored files stay even when the change to `.gitignore` is cleaned up
+- c+s+p shows the incoming commits under the title "Pull Commits", c+s+k the outgoing ones; both say when there is
+  nothing to do and show git's reason when fetch, push or pull fails
+  - pushing a branch without upstream creates it on the remote and tracks it
 
 ### v1.6.1
 

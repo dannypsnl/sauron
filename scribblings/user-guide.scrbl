@@ -69,8 +69,8 @@ It has three buttons for quick modify as the following list.
 @subsection{Push/Pull}
 
 @itemlist[
- @item{@litchar{c+s+k} commits push}
- @item{@litchar{c+s+p} commits pull}
+ @item{@litchar{c+s+k} commits push, after showing the commits the remote does not have; a branch without upstream is created on the remote and tracked}
+ @item{@litchar{c+s+p} commits pull, after showing the commits the remote has and you do not}
  ]
 
 @section{Project Management}
