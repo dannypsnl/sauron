@@ -1,8 +1,9 @@
 #lang racket
 
-(provide latex-complete)
+(provide latex-complete
+         sauron-names)
 
-(define latex-complete
+(define shorthand
   #hash(("\\" . "\\")
         ;;; logic
         ("forall" . "∀")
@@ -93,3 +94,84 @@
         ;;; misc
         (":" . "∶")
         ("::" . "∷")))
+
+(define greek-letters
+  '(("alpha" "α" "Α") ("beta" "β" "Β") ("gamma" "γ" "Γ") ("delta" "δ" "Δ")
+    ("epsilon" "ε" "Ε") ("zeta" "ζ" "Ζ") ("eta" "η" "Η") ("theta" "θ" "Θ")
+    ("iota" "ι" "Ι") ("kappa" "κ" "Κ") ("lambda" "λ" "Λ") ("mu" "μ" "Μ")
+    ("nu" "ν" "Ν") ("xi" "ξ" "Ξ") ("omicron" "ο" "Ο") ("pi" "π" "Π")
+    ("rho" "ρ" "Ρ") ("sigma" "σ" "Σ") ("tau" "τ" "Τ") ("upsilon" "υ" "Υ")
+    ("phi" "ϕ" "Φ") ("chi" "χ" "Χ") ("psi" "ψ" "Ψ") ("omega" "ω" "Ω")))
+(define greek
+  (for*/hash ([letter (in-list greek-letters)]
+              [upper? '(#f #t)])
+    (define name (car letter))
+    (if upper?
+        (values (string-append (string (char-upcase (string-ref name 0))) (substring name 1))
+                (caddr letter))
+        (values name (cadr letter)))))
+
+(define arrows
+  #hash(("right" . "→") ("left" . "←") ("up" . "↑") ("down" . "↓")
+        ("<--" . "⟵") ("<-->" . "⟷")
+        ("==>" . "⟹") ("<==" . "⟸") ("<==>" . "⟺")
+        ("ud>" . "↕") ("UD>" . "⇕")
+        ("ne>" . "↗") ("nw>" . "↖") ("se>" . "↘") ("sw>" . "↙")
+        ("|->" . "↦") ("<-|" . "↤") ("|-->" . "⟼") ("|=>" . "⤇")
+        ("->>" . "↠") ("<<-" . "↞") (">->" . "↣") ("<-<" . "↢")
+        ("c->" . "↪") ("<-c" . "↩") ("hookrightarrow" . "↪") ("hookleftarrow" . "↩")
+        ("~>" . "↝") ("<~" . "↜") ("<~>" . "↭") ("~~>" . "⇝")
+        ("-/>" . "↛") ("</-" . "↚") ("<-/>" . "↮")
+        ("=/>" . "⇏") ("</=" . "⇍") ("<=/>" . "⇎")
+        ("-o" . "⊸") ("implies" . "⇒") ("iff" . "⇔") ("lightning" . "↯")))
+
+(define relations
+  #hash(("=" . "≡") ("!==" . "≢") ("nequiv" . "≢")
+        ("=<" . "≤") ("le" . "≤") (">=" . "≥")
+        ("!<" . "≮") ("!>" . "≯") ("!=<" . "≰") ("!>=" . "≱")
+        ("<<" . "≪") ("<<<" . "⋘") (">>>" . "⋙")
+        ("~" . "∼") ("!~" . "≁") ("~-" . "≃") ("=~" . "≅") ("iso" . "≅")
+        ("~~" . "≈") ("!~~" . "≉")
+        (":=" . "≔") ("=:" . "≕") ("=?" . "≟") ("?=" . "≟") ("^=" . "≙") ("=." . "≐")
+        ("defeq" . "≝")))
+
+(define logic
+  #hash(("and" . "∧") ("&&" . "∧") ("or" . "∨") ("||" . "∨") ("not" . "¬")
+        ("xor" . "⊻") ("nand" . "⊼") ("nor" . "⊽")
+        ("nexists" . "∄") ("_|_" . "⊥")
+        ("turnstile" . "⊢") ("|=" . "⊨") ("n|=" . "⊭") ("||-" . "⊩") ("|||-" . "⊪")
+        ("therefore" . "∴") ("because" . "∵")))
+
+(define sets
+  #hash(("empty" . "∅") ("!in" . "∉")
+        ("sub" . "⊂") ("sub=" . "⊆") ("!sub" . "⊄") ("!sub=" . "⊈")
+        ("sup" . "⊃") ("sup=" . "⊇") ("!sup" . "⊅") ("!sup=" . "⊉")
+        ("setminus" . "∖") ("complement" . "∁") ("powerset" . "℘") ("u+" . "⊎")
+        ("nat" . "ℕ") ("integer" . "ℤ") ("rational" . "ℚ") ("real" . "ℝ") ("complex" . "ℂ")
+        ("NN" . "ℕ") ("ZZ" . "ℤ") ("QQ" . "ℚ") ("RR" . "ℝ") ("CC" . "ℂ")))
+
+(define operators
+  #hash(("o" . "∘") ("compose" . "∘") ("." . "·") ("dot" . "·") ("*" . "∗") ("x" . "×")
+        ("+-" . "±") ("-+" . "∓") (".-" . "∸")
+        ("o+" . "⊕") ("o-" . "⊖") ("ox" . "⊗") ("o/" . "⊘") ("o." . "⊙") ("o*" . "⊛") ("o=" . "⊜")
+        ("<|" . "◁") ("|>" . "▷")
+        ("product" . "∏") ("coproduct" . "∐") ("integral" . "∫") ("infinity" . "∞")
+        ("cbrt" . "∛")))
+
+(define delimiters-and-marks
+  #hash(("<|>" . "⋄") ("lfloor" . "⌊") ("rfloor" . "⌋") ("lceil" . "⌈") ("rceil" . "⌉")
+        ("llbracket" . "⟦") ("rrbracket" . "⟧")
+        ("ulcorner" . "⌜") ("urcorner" . "⌝") ("llcorner" . "⌞") ("lrcorner" . "⌟")
+        ("..." . "…") ("ellipsis" . "…") ("dprime" . "″") ("tprime" . "‴")
+        ("check" . "✓") ("cross" . "✗") ("box" . "□") ("blacksquare" . "■")
+        ("section" . "§") ("paragraph" . "¶") ("degree" . "°")
+        ("ell" . "ℓ") ("hbar" . "ℏ") ("beth" . "ℶ")))
+
+(define (merge . tables)
+  (for*/fold ([merged (hash)]) ([table (in-list tables)] [(name symbol) (in-hash table)])
+    (hash-set merged name symbol)))
+
+(define sauron-tables
+  (list greek arrows relations logic sets operators delimiters-and-marks shorthand))
+(define sauron-names (apply merge sauron-tables))
+(define latex-complete sauron-names)
