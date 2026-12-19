@@ -42,8 +42,9 @@
       (set! shown-scroll (if at-once? scroll (min shown-scroll (furthest)))))
 
     (define/public (scroll-by! _distance-x distance-y)
-      (scroll-to! (+ scroll distance-y))
-      (redraw))
+      (when type
+        (scroll-to! (+ scroll distance-y))
+        (redraw)))
 
     (define/public (settling?) (not (= scroll shown-scroll)))
 
@@ -184,8 +185,9 @@
                  #:hovered hovered #:scroll shown-scroll #:scroll-x scroll-x))
 
     (define/override (scroll-by! distance-x distance-y)
-      (define-values (_viewport _content furthest-x) (extent))
-      (set! scroll-x (max 0 (min (+ scroll-x distance-x) furthest-x)))
+      (when type
+        (define-values (_viewport _content furthest-x) (extent))
+        (set! scroll-x (max 0 (min (+ scroll-x distance-x) furthest-x))))
       (super scroll-by! distance-x distance-y))
 
     (define/override (drag! value x)
@@ -313,6 +315,16 @@
         (send pane scroll-by! 0 -100000)
         (for ([_ 100]) (draw! pane))
         (check-equal? (get-field shown-scroll pane) 0))))
+
+  (test-case "events that come before the first drawing are ignored"
+    (call-with-files '("a")
+      (λ (model pane)
+        (for ([unseen (list pane (new page-pane% [model model] [redraw void] [resize void]))])
+          (send unseen scroll-by! 10 10)
+          (send unseen press! 10 50)
+          (send unseen point! 10 50)
+          (send unseen release! 10 50)
+          (check-equal? (get-field scroll unseen) 0)))))
 
   (test-case "dragging the scrollbar to its end shows the last row"
     (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
