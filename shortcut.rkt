@@ -3,7 +3,6 @@
 (require net/sendurl
          syntax/parse/define
          sauron/jump-to-def
-         sauron/symbol/table
          sauron/collect/api
          sauron/version-control/pusher
          sauron/version-control/panel
@@ -270,22 +269,3 @@
 (keybinding "[" (λ (editor event) (send-command "insert-[]-pair" editor event)))
 (keybinding "{" (λ (editor event) (send-command "insert-{}-pair" editor event)))
 (keybinding "\"" (λ (editor event) (send-command "insert-\"\"-pair" editor event)))
-
-(keybinding
-  "space"
-  (λ (editor event)
-    (when (sexp-navigable? editor)
-      (define end (send editor get-start-position))
-      (define start (send editor get-backward-sexp end))
-      (when start
-        (define to-complete (send editor get-text start end))
-        (when (string-prefix? to-complete "\\")
-          ;;; select previous sexp
-          (send editor set-position start end)
-          ;;; replace it with new text
-          (send editor
-                insert
-                (hash-ref latex-complete (string-trim to-complete "\\" #:right? #f) to-complete)))))
-    (send (if (object-method-arity-includes? editor 'get-editor 0) (send editor get-editor) editor)
-          insert
-          " ")))

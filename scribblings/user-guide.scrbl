@@ -103,7 +103,7 @@ For a file under a directory containing @litchar{info.sum}, i.e. a @hyperlink["h
 
 Typing @litchar{\} opens a list of symbols below the cursor, and typing on narrows it: @litchar{\gam} finds γ and Γ, @litchar{\arrow} finds names containing it, e.g. @litchar{\rightarrow}. The up and down keys select, enter, tab or a click inserts, escape closes the list. The list does not open in strings and characters.
 
-The space key converts a completely typed name, this should be helpful for PLT/Math researchers.
+This should be helpful for PLT/Math researchers.
 
 @(require "symbol-list.rkt")
 @(symbol-lists)
