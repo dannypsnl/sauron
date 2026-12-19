@@ -9,7 +9,8 @@
          stage!
          stage-all!
          unstage!
-         unstage-all!)
+         unstage-all!
+         commit!)
 
 (require sauron/cmd/execute
          sauron/version-control/parse-git)
@@ -91,6 +92,9 @@
 
 (define (nested-repository? filename)
   (string-suffix? filename "/"))
+
+(define (commit! root message)
+  (git-output root "commit" "-m" message))
 
 (module+ test
   (require rackunit
@@ -246,4 +250,40 @@
        (unstage-all! (current-directory) (repository-changes (read-current)))
        (check-equal? (status) '("AA both.txt" "?? nested/" "?? new.txt"))
        (stage! (current-directory) (only-change))
-       (check-equal? (first (status)) "M  both.txt")))))
+       (check-equal? (first (status)) "M  both.txt"))))
+
+  (for ([message '("don't panic"
+                   "'; touch injected; '"
+                   "$(touch injected) `touch injected` \"quoted\" 中文\n\nsecond paragraph"
+                   "-m starts with a dash")])
+    (test-case (format "the commit message is kept as typed: ~s" message)
+      (call-with-repository
+       (λ ()
+         (display-to-file "" "a.txt")
+         (git "add" "a.txt")
+         (commit! (current-directory) message)
+         (check-equal? (string-trim (git "log" "--format=%B")) message)
+         (check-false (file-exists? "injected"))))))
+
+  (define ((refuse-commits-with script))
+    (define hook (build-path ".git" "hooks" "pre-commit"))
+    (make-parent-directory* hook)
+    (display-to-file script hook #:exists 'truncate)
+    (file-or-directory-permissions hook #o755))
+
+  (for ([(prepare reason)
+         (hash (λ () (git "reset")) #rx"nothing added to commit"
+               (refuse-commits-with "#!/bin/sh\necho refused by the hook >&2\nexit 1\n") #rx"refused by the hook"
+               (refuse-commits-with "#!/bin/sh\nexit 1\n") #rx"gave no reason"
+               (λ ()
+                 (git "config" "--global" "--unset" "user.email")
+                 (git "config" "--global" "user.useConfigOnly" "true"))
+               #rx"no email was given")])
+    (test-case (format "a failed commit raises git's reason: ~a" (object-name reason))
+      (call-with-repository
+       (λ ()
+         (display-to-file "" "a.txt")
+         (git "add" "a.txt")
+         (prepare)
+         (check-exn reason (λ () (commit! (current-directory) "my message")))
+         (check-equal? (git "rev-list" "--all") ""))))))
