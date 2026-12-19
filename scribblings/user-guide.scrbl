@@ -16,7 +16,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+s+k} commits push}
  @item{@litchar{c+s+p} commits pull}
  ;;; refactor
- @item{@litchar{c+r} rename all bound}
+ @item{@litchar{c+r} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
  @item{@litchar{c+b} or @litchar{<click>} jump to definition if cursor is on a reference/binding; open a list-box to let you pick a reference if cursor is on a definition}
  @item{@litchar{c+s+b} jump back to previous position}

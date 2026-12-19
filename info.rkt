@@ -26,9 +26,9 @@
 (define pkg-authors '(dannypsnl))
 
 (define drracket-tools
-  '(("tool/bind-key.rkt") ("tool/frame.rkt") ("tool/editor.rkt") ("tool/repl.rkt")))
-(define drracket-tool-names '("sauron:keyword" "sauron:unit" "sauron:editor" "sauron:repl"))
-(define drracket-tool-icons '(#f #f #f #f))
+  '(("tool/bind-key.rkt") ("tool/frame.rkt") ("tool/editor.rkt") ("tool/repl.rkt") ("tool/rename.rkt")))
+(define drracket-tool-names '("sauron:keyword" "sauron:unit" "sauron:editor" "sauron:repl" "sauron:rename"))
+(define drracket-tool-icons '(#f #f #f #f #f))
 
 ;;; Alabaster color schemes, following https://tonsky.me/blog/syntax-highlighting/
 ;;; - highlight only a few things: strings (green), constants (purple), comments (yellow)
