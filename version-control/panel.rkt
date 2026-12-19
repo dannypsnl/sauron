@@ -67,21 +67,20 @@
 
     (define/public (update-status)
       ; show current status one file one line
-      (run '("git" "status" "--short" "--untracked-files=all" "-z")
-           (λ (out in err)
-             (for ([output (string-split (port->string out) "\0")])
-               (define-values (kind filename) (parse-git-output output))
-               (new file-object% [parent files-zone]
-                 [filename filename]
-                 [λ-add-to-ready
-                  (λ (this filename)
-                    (log:debug "add ~a to ready" filename)
-                    (run (list "git" "add" (build-path (preferences:get 'current-project) filename))))]
-                 [λ-remove-from-ready
-                  (λ (this filename)
-                    (log:debug "remove ~a from ready" filename)
-                    (run (list "git" "reset" "HEAD" (build-path (preferences:get 'current-project) filename))))]
-                 [status kind])))))
+      (define status (run '("git" "status" "--short" "--untracked-files=all" "-z")))
+      (for ([output (string-split (get-output-string (result-output status)) "\0")])
+        (define-values (kind filename) (parse-git-output output))
+        (new file-object% [parent files-zone]
+          [filename filename]
+          [λ-add-to-ready
+           (λ (this filename)
+             (log:debug "add ~a to ready" filename)
+             (run (list "git" "add" (build-path (preferences:get 'current-project) filename))))]
+          [λ-remove-from-ready
+           (λ (this filename)
+             (log:debug "remove ~a from ready" filename)
+             (run (list "git" "reset" "HEAD" (build-path (preferences:get 'current-project) filename))))]
+          [status kind])))
 
     ;;; init
     (update-status)))
