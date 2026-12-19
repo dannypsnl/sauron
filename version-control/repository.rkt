@@ -13,16 +13,20 @@
          commit!
          files-to-lose
          discard-all!
-         discard!)
+         discard!
+         read-diff)
 
 (require sauron/cmd/execute
-         sauron/version-control/parse-git)
+         sauron/version-control/parse-git
+         sauron/version-control/diff)
 
 (struct repository (root branch changes) #:transparent)
 (struct branch (name detached? remote? destination upstream outgoing incoming) #:transparent)
 (struct commit (hash subject origin) #:transparent)
 
 (define most-commits 1000)
+(define most-diff-lines 50000)
+(define largest-file 10000000)
 
 (define (git root . arguments)
   (run (list* "git" "--no-optional-locks" arguments) root))
@@ -120,6 +124,41 @@
            [(eq? kind 'added) (list "rm" "--quiet" "-f" "--" filename)]
            [else (list* "restore" "--source=HEAD" "--staged" "--worktree" "--" filename
                         (if renamed-from (list renamed-from) '()))])))
+
+(define (read-diff root changed)
+  (match-define (change kind staged filename renamed-from) changed)
+  (define compared
+    (if (and (eq? kind 'added) (eq? staged 'none))
+        (list "--no-index" "--" "/dev/null" filename)
+        (list* (if (git-answer root "rev-parse" "--verify" "HEAD") "HEAD" (empty-tree root))
+               "-M" "--" filename (if renamed-from (list renamed-from) '()))))
+  (define (diff-with . options)
+    (match-define (result succeeded? output error-output)
+      (apply git root "--literal-pathspecs" "diff" "--no-color" "--no-ext-diff" (append options compared)))
+    (define text (get-output-string output))
+    (when (and (string=? text "") (not succeeded?))
+      (raise-user-error (get-output-string error-output)))
+    text)
+  (define (only-note text) (diff (vector) text))
+  (define path (build-path root filename))
+  (cond
+    [(nested-repository? filename) (only-note "Another git repository")]
+    [else
+     (define summary (diff-with "--numstat"))
+     (define changed-lines
+       (for*/sum ([counts (in-list (regexp-match* #px"(?m:^(\\d+)\t(\\d+)\t)" summary #:match-select cdr))]
+                  [count (in-list counts)])
+         (string->number count)))
+     (cond
+       [(regexp-match? #rx"^-\t-\t" summary) (only-note "Binary file")]
+       [(> changed-lines most-diff-lines)
+        (only-note (format "Too large to show, ~a lines changed" changed-lines))]
+       [(and (file-exists? path) (> (file-size path) largest-file))
+        (only-note (format "Too large to show, ~a MB" (quotient (file-size path) 1000000)))]
+       [else (parse-diff (diff-with))])]))
+
+(define (empty-tree root)
+  (git-answer root "hash-object" "-t" "tree" "--stdin"))
 
 (module+ test
   (require rackunit
@@ -379,4 +418,49 @@
      (λ ()
        (for ([name '("*.txt" "a.txt")]) (display-to-file "" name))
        (discard! (current-directory) (change 'added 'none "*.txt" #f))
-       (check-equal? (status) '("?? a.txt"))))))
+       (check-equal? (status) '("?? a.txt")))))
+
+  (define (diff-of name)
+    (define changed
+      (findf (λ (changed) (equal? (change-filename changed) name)) (repository-changes (read-current))))
+    (read-diff (current-directory) changed))
+  (define (shown-of name)
+    (for/list ([line (diff-lines (diff-of name))])
+      (cons (diff-line-kind line) (diff-line-text line))))
+
+  (test-case "the diff of every kind of change"
+    (call-with-changes
+     (λ ()
+       (git "config" "color.ui" "always")
+       (display-to-file "changed" "folder/中文 'quoted'.txt")
+       (define changed '((removed . "modified") (remark . " No newline at end of file")
+                         (added . "changed") (remark . " No newline at end of file")))
+       (check-equal? (shown-of "modified") changed)
+       (check-equal? (first (shown-of "staged")) '(removed . "staged"))
+       (check-equal? (first (shown-of "deleted")) '(removed . "deleted"))
+       (check-equal? (shown-of "folder/中文 'quoted'.txt") (drop changed 2))
+       (check-equal? (diff-of "renamed-to") (diff (vector) "Renamed without changes"))
+       (check-equal? (diff-of "folder/untracked") (diff (vector) "Empty file"))
+       (check-equal? (diff-of "nested/") (diff (vector) "Another git repository")))))
+
+  (test-case "the diff covers the staged part and the rest"
+    (call-with-repository
+     (λ ()
+       (display-to-file "1\n2\n3\n" "a")
+       (git "add" "a")
+       (check-equal? (map car (shown-of "a")) '(added added added))
+       (git "commit" "-m" "first")
+       (display-to-file "staged\n" "a" #:exists 'append)
+       (git "add" "a")
+       (display-to-file "rest\n" "a" #:exists 'append)
+       (check-equal? (drop (shown-of "a") 3) '((added . "staged") (added . "rest"))))))
+
+  (test-case "binary and too large files are not shown"
+    (call-with-repository
+     (λ ()
+       (display-to-file (bytes 0 1 2) "binary")
+       (display-to-file (make-string (add1 most-diff-lines) #\newline) "long")
+       (display-to-file (make-string (add1 largest-file) #\x) "wide")
+       (check-equal? (diff-of "binary") (diff (vector) "Binary file"))
+       (check-equal? (diff-of "long") (diff (vector) "Too large to show, 50001 lines changed"))
+       (check-equal? (diff-of "wide") (diff (vector) "Too large to show, 10 MB"))))))
