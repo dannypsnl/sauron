@@ -88,8 +88,8 @@
       (set! current
             (if current
                 (struct-copy popup current
-                             [start start] [typed typed] [selected 0]
-                             [matches symbols] [sizes (sizes-of symbols)])
+                  [start start] [typed typed] [selected 0]
+                  [matches symbols] [sizes (sizes-of symbols)])
                 (popup start typed symbols (sizes-of symbols) 0 right bottom)))
       (redraw!))
     (define/private (close!)

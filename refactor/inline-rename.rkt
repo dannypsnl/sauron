@@ -227,8 +227,8 @@
           (for/list ([s (in-list (session-original-snips current))])
             (match-define (original-snip from to _style _top) s)
             (struct-copy original-snip s
-                         [start (if (< from start) from (moved from))]
-                         [end (if (<= to start) to (moved to))])))
+              [start (if (< from start) from (moved from))]
+              [end (if (<= to start) to (moved to))])))
         (set! current (struct-copy session current [original-snips snips]))
         (queue-callback (λ () (cancel-rename)))))
     (define/augment (after-insert start len)
