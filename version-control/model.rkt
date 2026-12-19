@@ -9,6 +9,7 @@
          sauron/version-control/diff)
 
 (struct page (key title detail action rows note) #:transparent)
+(struct failure (title rows))
 
 (define model%
   (class object%
@@ -19,6 +20,9 @@
     (define problem "Reading the repository…")
     (define selected #f)
     (define selected-diff #f)
+    (define shown 'diff)
+    (define steps-taken 0)
+    (define last-failure #f)
     (define closed? #f)
     (define unfinished 0)
     (define latest-refresh #f)
@@ -27,6 +31,7 @@
     (define/public (get-repository) current)
     (define/public (get-problem) problem)
     (define/public (get-selected) selected)
+    (define/public (get-failure) (and last-failure (failure-title last-failure)))
     (define/public (idle?) (zero? unfinished))
     (define/public (close!) (set! closed? #t))
     (define/public (changes) (if current (repository-changes current) '()))
@@ -74,7 +79,8 @@
     (define/private (show-repository! answer)
       (unless (and current (equal? (repository-root current) (repository-root answer)))
         (set! selected #f)
-        (set! selected-diff #f))
+        (set! selected-diff #f)
+        (set! shown 'diff))
       (define position (index-of (changes) selected))
       (set! current answer)
       (set! selected (reselected (repository-changes answer) position))
@@ -105,6 +111,8 @@
         [else (set! selected-diff #f)]))
 
     (define/public (select! changed)
+      (set! steps-taken (add1 steps-taken))
+      (set! shown 'diff)
       (unless (equal? changed selected)
         (set! selected changed)
         (read-selected!))
@@ -116,10 +124,61 @@
         (define target (+ steps (or (index-of listed selected) 0)))
         (select! (list-ref listed (max 0 (min target (sub1 (length listed))))))))
 
+    (define/private (failing-with title)
+      (define steps-before steps-taken)
+      (set! last-failure #f)
+      (when (eq? shown 'failure)
+        (set! shown 'diff))
+      (λ (reason)
+        (define lines (string-split reason "\n" #:trim? #f))
+        (set! last-failure
+              (failure title (for/vector ([line (in-list lines)]) (diff-line 'context #f #f line))))
+        (when (= steps-taken steps-before)
+          (show-failure!))))
+
+    (define/public (show-failure!)
+      (set! shown 'failure)
+      (on-change))
+
+    (define/private (change-index! title work [succeed void])
+      (define root (repository-root current))
+      (run-on index-worker (λ () (work root)) succeed (failing-with title))
+      (refresh!))
+
+    (define/public (toggle! changed)
+      (define staged? (eq? (change-staged changed) 'all))
+      (change-index! (if staged? "Unstage failed" "Stage failed")
+                     (λ (root) ((if staged? unstage! stage!) root changed)))
+      (expect-staged! (if staged? 'none 'all) (λ (other) (eq? other changed))))
+
+    (define/public (toggle-all!)
+      (define staged? (eq? (staged-in-bulk) 'all))
+      (define listed (changes))
+      (change-index! (if staged? "Unstage failed" "Stage failed")
+                     (λ (root) ((if staged? unstage-all! stage-all!) root listed)))
+      (expect-staged! (if staged? 'none 'all) in-bulk?))
+
+    (define/private (expect-staged! staged affected?)
+      (set! current
+            (struct-copy repository current
+              [changes (for/list ([changed (in-list (changes))])
+                         (if (affected? changed) (struct-copy change changed [staged staged]) changed))]))
+      (on-change))
+
+    (define/public (staged-in-bulk)
+      (match (remove-duplicates (map change-staged (filter in-bulk? (changes))))
+        [(list staged) staged]
+        ['() 'none]
+        [_ 'part]))
+
+    (define/public (staged-count)
+      (count (λ (changed) (not (eq? (change-staged changed) 'none))) (changes)))
+
     (define/public (current-page)
-      (match selected-diff
-        [#f (page 'nothing #f #f #f (vector) (and current (null? (changes)) "Nothing has changed"))]
-        [(cons (change _ _ filename renamed-from) (diff lines note))
+      (match* (shown selected-diff)
+        [('failure _) (page last-failure (failure-title last-failure) #f #f (failure-rows last-failure) #f)]
+        [('diff #f) (page 'nothing #f #f #f (vector) (and current (null? (changes)) "Nothing has changed"))]
+        [('diff (cons (change _ _ filename renamed-from) (diff lines note)))
          (page filename filename renamed-from #f lines note)]))))
 
 (module+ test
@@ -238,4 +297,64 @@
           (settle! model)
           (check-false (send model get-repository))
           (check-regexp-match reason (send model get-problem)))
-        (delete-directory elsewhere)))))
+        (delete-directory elsewhere))))
+
+  (define (staged-files)
+    (string-split (git "diff" "--cached" "--name-only") "\n"))
+  (define (staged-of model)
+    (map change-staged (send model changes)))
+
+  (test-case "toggling stages and unstages, the list shows it at once"
+    (call-with-files '("a" "b")
+      (λ ()
+        (define model (open-model))
+        (for ([shown '((all none) (none none))] [staged '(("a") ())])
+          (send model toggle! (first (send model changes)))
+          (check-equal? (staged-of model) shown)
+          (settle! model)
+          (check-equal? (staged-of model) shown)
+          (check-equal? (staged-files) staged)))))
+
+  (test-case "toggling quickly does not lose a step"
+    (call-with-files '("a" "b" "c" "d")
+      (λ ()
+        (define model (open-model))
+        (for ([name '("a" "b" "c" "d" "b")])
+          (send model toggle! (findf (λ (changed) (equal? (change-filename changed) name)) (send model changes))))
+        (settle! model)
+        (check-equal? (staged-files) '("a" "c" "d")))))
+
+  (test-case "a partly staged file is staged completely first"
+    (call-with-files '("a")
+      (λ ()
+        (git "add" "a")
+        (display-to-file "more" "a" #:exists 'append)
+        (define model (open-model))
+        (check-equal? (staged-of model) '(part))
+        (check-equal? (send model staged-count) 1)
+        (send model toggle! (first (send model changes)))
+        (settle! model)
+        (check-equal? (staged-of model) '(all)))))
+
+  (test-case "toggling all"
+    (call-with-files '("a" "b")
+      (λ ()
+        (git "add" "a")
+        (define model (open-model))
+        (for ([before '(part all)] [after '(all none)] [staged '(("a" "b") ())])
+          (check-equal? (send model staged-in-bulk) before)
+          (send model toggle-all!)
+          (check-equal? (send model staged-in-bulk) after)
+          (settle! model)
+          (check-equal? (staged-files) staged)))))
+
+  (test-case "git's reason is shown when staging fails"
+    (call-with-files '("a")
+      (λ ()
+        (define model (open-model))
+        (display-to-file "" ".git/index.lock")
+        (send model toggle! (first (send model changes)))
+        (settle! model)
+        (check-equal? (staged-of model) '(none))
+        (check-equal? (title model) "Stage failed")
+        (check-regexp-match #rx"index.lock" (string-join (texts model)))))))
