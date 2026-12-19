@@ -1,7 +1,7 @@
 #lang racket
 (provide tool@)
 (require drracket/tool
-         sauron/repl/history)
+         "../repl/history.rkt")
 
 (define-unit tool@
   (import drracket:tool^)

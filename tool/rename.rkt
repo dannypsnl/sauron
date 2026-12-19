@@ -6,8 +6,8 @@
          drracket/check-syntax
          drracket/tool
          framework
-         sauron/refactor/inline-rename
-         sauron/refactor/occurrences)
+         "../refactor/inline-rename.rkt"
+         "../refactor/occurrences.rkt")
 
 (define-unit tool@
   (import drracket:tool^)

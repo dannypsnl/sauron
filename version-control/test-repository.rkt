@@ -9,7 +9,7 @@
          dialogs-during)
 
 (require framework
-         sauron/version-control/dialog)
+         "dialog.rkt")
 
 (define (git . arguments)
   (define output (open-output-string))

@@ -3,7 +3,7 @@
 (provide message-editor%)
 
 (require framework
-         sauron/overlay)
+         "../overlay.rkt")
 
 (define placeholder "Commit message…")
 
@@ -39,7 +39,7 @@
 
 (module+ test
   (require rackunit
-           sauron/test-screen)
+           "../test-screen.rkt")
 
   (define (open-editor #:on-edit [on-edit void])
     (define editor (new message-editor% [on-edit on-edit]))

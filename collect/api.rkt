@@ -212,10 +212,10 @@
                 'collect-from)
   (check-true (string-contains? (get-doc collector-path (+ (position-of "(define (collect-from") 3))
                                 "reference/define.html"))
-  (define record-require-start (position-of "sauron/collect/record"))
+  (define record-require-start (position-of "\"record.rkt\""))
   (check-equal? (require-location? collector-path (normalize-path file-record))
                 (list record-require-start
-                      (+ record-require-start (string-length "sauron/collect/record"))))
+                      (+ record-require-start (string-length "\"record.rkt\""))))
 
   (forget collector-path)
   (check-false (get-def collector-path 0)))

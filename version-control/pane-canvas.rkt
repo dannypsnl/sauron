@@ -6,7 +6,7 @@
 (require (only-in skia canvas-save! canvas-scale! canvas-restore! skia-check!)
          skia/gpu
          skia/gpu-gui
-         sauron/version-control/painter)
+         "painter.rkt")
 
 (define wheel-step 12)
 (define double-click-time (send (new keymap%) get-double-click-interval))

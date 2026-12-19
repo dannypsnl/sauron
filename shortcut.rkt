@@ -2,11 +2,11 @@
 
 (require net/sendurl
          syntax/parse/define
-         sauron/jump-to-def
-         sauron/collect/api
-         sauron/version-control/window
-         sauron/project/manager
-         sauron/project/files-viewer)
+         "jump-to-def.rkt"
+         "collect/api.rkt"
+         "version-control/window.rkt"
+         "project/manager.rkt"
+         "project/files-viewer.rkt")
 
 (define-syntax-parser cmd/ctrl+
                       [(_ key fn) #'(keybinding (c+ key) fn)])

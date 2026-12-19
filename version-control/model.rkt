@@ -5,10 +5,10 @@
          (struct-out action))
 
 (require framework/preferences
-         sauron/version-control/repository
-         sauron/version-control/parse-git
-         sauron/version-control/diff
-         sauron/version-control/dialog)
+         "repository.rkt"
+         "parse-git.rkt"
+         "diff.rkt"
+         "dialog.rkt")
 
 (struct page (key title detail action rows note) #:transparent)
 (struct action (label enabled?) #:transparent)

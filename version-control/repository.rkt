@@ -19,9 +19,9 @@
          push!
          pull!)
 
-(require sauron/cmd/execute
-         sauron/version-control/parse-git
-         sauron/version-control/diff)
+(require "../cmd/execute.rkt"
+         "parse-git.rkt"
+         "diff.rkt")
 
 (struct repository (root branch changes) #:transparent)
 (struct branch (name detached? remote? destination upstream outgoing incoming) #:transparent)

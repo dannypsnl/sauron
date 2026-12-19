@@ -2,7 +2,7 @@
 (provide tool@)
 (require racket/unit
          drracket/tool
-         sauron/symbol/popup)
+         "../symbol/popup.rkt")
 
 (define-unit tool@
   (import drracket:tool^)

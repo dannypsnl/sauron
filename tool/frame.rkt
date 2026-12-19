@@ -4,9 +4,9 @@
          framework
          racket/gui/base
 
-         sauron/project/tracker
-         sauron/project/files-viewer
-         sauron/log)
+         "../project/tracker.rkt"
+         "../project/files-viewer.rkt"
+         "../log.rkt")
 
 (define-unit tool@
   (import drracket:tool^)

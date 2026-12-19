@@ -5,10 +5,10 @@
 
 (require racket/list
          racket/match
-         sauron/version-control/layout
-         sauron/version-control/model
-         sauron/version-control/repository
-         sauron/version-control/diff)
+         "layout.rkt"
+         "model.rkt"
+         "repository.rkt"
+         "diff.rkt")
 
 (define divider-width 6)
 (define gap 10)

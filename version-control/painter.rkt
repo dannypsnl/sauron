@@ -4,9 +4,9 @@
 
 (require framework
          (prefix-in sk: skia)
-         sauron/overlay
-         sauron/version-control/layout
-         sauron/version-control/writer)
+         "../overlay.rkt"
+         "layout.rkt"
+         "writer.rkt")
 
 (define (current-colors)
   (define background (background-color))
@@ -107,12 +107,12 @@
 
 (module+ test
   (require rackunit
-           sauron/version-control/changes-view
-           sauron/version-control/diff
-           sauron/version-control/model
-           sauron/version-control/page-view
-           sauron/version-control/parse-git
-           sauron/version-control/repository
+           "changes-view.rkt"
+           "diff.rkt"
+           "model.rkt"
+           "page-view.rkt"
+           "parse-git.rkt"
+           "repository.rkt"
            "test-repository.rkt")
 
   (define (call-with-scheme dark? use)

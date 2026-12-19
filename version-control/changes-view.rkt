@@ -10,9 +10,9 @@
 
 (require racket/list
          racket/match
-         sauron/version-control/layout
-         sauron/version-control/repository
-         sauron/version-control/parse-git)
+         "layout.rkt"
+         "repository.rkt"
+         "parse-git.rkt")
 
 (struct row (change) #:transparent)
 (struct tick (change) #:transparent)

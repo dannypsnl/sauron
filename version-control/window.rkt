@@ -4,14 +4,14 @@
 
 (require framework
          racket/lazy-require
-         sauron/theme
-         sauron/version-control/changes-view
-         sauron/version-control/message-editor
-         sauron/version-control/model
-         sauron/version-control/panes
-         sauron/version-control/parse-git
-         sauron/version-control/repository)
-(lazy-require [sauron/version-control/pane-canvas (make-painter make-pane-canvas)])
+         "../theme.rkt"
+         "changes-view.rkt"
+         "message-editor.rkt"
+         "model.rkt"
+         "panes.rkt"
+         "parse-git.rkt"
+         "repository.rkt")
+(lazy-require ["pane-canvas.rkt" (make-painter make-pane-canvas)])
 
 (define unavailable
   "Version control is drawn by Skia on the GPU, which does not work here.\n\n~a")
@@ -208,8 +208,8 @@
   (send window open! direction))
 
 (module+ main
-  (require sauron/version-control/dialog
-           sauron/version-control/test-repository)
+  (require "dialog.rkt"
+           "test-repository.rkt")
   (define ask (current-message-box))
   (define (put name . lines)
     (make-parent-directory* name)
@@ -301,7 +301,7 @@
                          (directory-list (build-path root "tool") #:build? #t))]
             #:when (path-has-extension? start #".rkt"))
         (dynamic-require start (void)))
-      (check-true (module-declared? 'sauron/version-control/window #f))
+      (check-true (module-declared? (simplify-path (build-path root "version-control" "window.rkt")) #f))
       (check-false (module-declared? 'skia #f))
       (check-false (module-declared? 'skia/gpu-gui #f))))
 

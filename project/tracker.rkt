@@ -5,8 +5,8 @@
          racket/path
          compiler/module-suffix
          framework/preferences
-         sauron/path/ignore
-         sauron/collect/api
+         "../path/ignore.rkt"
+         "../collect/api.rkt"
          "../file-watchers/main.rkt")
 
 (define (module-file? path)

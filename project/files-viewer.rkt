@@ -9,8 +9,8 @@
          follow-files-viewer-directory!)
 (require framework
          files-viewer/private/gui-helpers
-         sauron/path/util
-         sauron/path/renamer
+         "../path/util.rkt"
+         "../path/renamer.rkt"
          "workspaces.rkt")
 
 ;;; find-files-viewer-list : frame -> (or directory-list% #f)

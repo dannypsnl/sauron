@@ -6,11 +6,11 @@
 
 (require racket/class
          racket/match
-         sauron/version-control/model
-         sauron/version-control/repository
-         sauron/version-control/layout
-         sauron/version-control/changes-view
-         sauron/version-control/page-view)
+         "model.rkt"
+         "repository.rkt"
+         "layout.rkt"
+         "changes-view.rkt"
+         "page-view.rkt")
 
 (define settling-time 30)
 
@@ -205,7 +205,7 @@
            racket/file
            racket/list
            racket/string
-           sauron/version-control/parse-git
+           "parse-git.rkt"
            "test-repository.rkt")
 
   (define fixed (type (λ (font text) (* 7 (string-length text))) (λ (font) 17)))

@@ -7,8 +7,8 @@
          net/url
          data/interval-map
          try-catch-finally
-         sauron/collect/record
-         sauron/log)
+         "record.rkt"
+         "../log.rkt")
 
 (define collector%
   (class (annotations-mixin object%)
