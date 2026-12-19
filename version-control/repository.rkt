@@ -10,7 +10,10 @@
          stage-all!
          unstage!
          unstage-all!
-         commit!)
+         commit!
+         files-to-lose
+         discard-all!
+         discard!)
 
 (require sauron/cmd/execute
          sauron/version-control/parse-git)
@@ -95,6 +98,28 @@
 
 (define (commit! root message)
   (git-output root "commit" "-m" message))
+
+(define (files-to-lose root)
+  (define (listed . arguments)
+    (string-split (apply git-output root arguments) "\0"))
+  (define tracked
+    (parse-git-status (git-output root "status" "--porcelain" "--untracked-files=no" "-z")))
+  (define untracked
+    (listed "ls-files" "--others" "--exclude-standard" "--full-name" "-z"))
+  (remove-duplicates (append (map change-filename tracked) (filter-not nested-repository? untracked))))
+
+(define (discard-all! root)
+  (git-output root "clean" "-fd")
+  (git-output root "reset" "--hard"))
+
+(define (discard! root changed)
+  (match-define (change kind staged filename renamed-from) changed)
+  (apply git-output root "--literal-pathspecs"
+         (cond
+           [(and (eq? kind 'added) (eq? staged 'none)) (list "clean" "-f" "--" filename)]
+           [(eq? kind 'added) (list "rm" "--quiet" "-f" "--" filename)]
+           [else (list* "restore" "--source=HEAD" "--staged" "--worktree" "--" filename
+                        (if renamed-from (list renamed-from) '()))])))
 
 (module+ test
   (require rackunit
@@ -286,4 +311,72 @@
          (git "add" "a.txt")
          (prepare)
          (check-exn reason (λ () (commit! (current-directory) "my message")))
-         (check-equal? (git "rev-list" "--all") ""))))))
+         (check-equal? (git "rev-list" "--all") "")))))
+
+  (define (call-with-changes use)
+    (call-with-repository
+     (λ ()
+       (for ([name '("modified" "staged" "deleted" "renamed-from")])
+         (display-to-file name name))
+       (git "add" ".")
+       (git "commit" "-m" "first")
+       (display-to-file "changed" "modified" #:exists 'truncate)
+       (display-to-file "changed" "staged" #:exists 'truncate)
+       (display-to-file "ignored" ".gitignore")
+       (git "add" "staged" ".gitignore")
+       (git "rm" "deleted")
+       (git "mv" "renamed-from" "renamed-to")
+       (display-to-file "" "ignored")
+       (make-directory "folder")
+       (display-to-file "" "folder/untracked")
+       (git "init" "nested")
+       (use))))
+
+  (test-case "discarding all removes what it lists and nothing else"
+    (call-with-changes
+     (λ ()
+       (check-equal? (sort (files-to-lose (current-directory)) string<?)
+                     '(".gitignore" "deleted" "folder/untracked" "modified" "renamed-to" "staged"))
+       (discard-all! (current-directory))
+       (for ([name '("modified" "staged" "deleted" "renamed-from")])
+         (check-equal? (file->string name) name))
+       (check-false (file-exists? "renamed-to"))
+       (check-false (directory-exists? "folder"))
+       (check-true (directory-exists? "nested"))
+       (check-true (file-exists? "ignored"))
+       (check-equal? (files-to-lose (current-directory)) '("ignored")))))
+
+  (test-case "other repositories are not lost"
+    (call-with-repository
+     (λ ()
+       (git "init" "nested")
+       (check-equal? (files-to-lose (current-directory)) '()))))
+
+  (for ([(name restored)
+         (hash "modified" '("modified") "staged" '("staged") "deleted" '("deleted")
+               "renamed-to" '("renamed-from") ".gitignore" '() "folder/untracked" '())])
+    (test-case (format "discarding only ~a" name)
+      (call-with-changes
+       (λ ()
+         (define (changes) (repository-changes (read-current)))
+         (define-values (chosen others)
+           (partition (λ (changed) (equal? (change-filename changed) name)) (changes)))
+         (discard! (current-directory) (first chosen))
+         (check-equal? (remove "ignored" (map change-filename (changes))) (map change-filename others))
+         (check-equal? (file-exists? name) (and (member name restored) #t))
+         (for ([file restored])
+           (check-equal? (file->string file) file))))))
+
+  (test-case "discarding a conflict goes back to the last commit"
+    (call-with-conflict
+     (λ ()
+       (discard! (current-directory) (only-change))
+       (check-equal? (file->string "both.txt") "ours")
+       (check-equal? (status) '()))))
+
+  (test-case "discarding does not take file names for patterns"
+    (call-with-repository
+     (λ ()
+       (for ([name '("*.txt" "a.txt")]) (display-to-file "" name))
+       (discard! (current-directory) (change 'added 'none "*.txt" #f))
+       (check-equal? (status) '("?? a.txt"))))))
