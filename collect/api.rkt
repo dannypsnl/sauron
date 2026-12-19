@@ -9,17 +9,14 @@
          get-def
          references-to
          analyzed?
-         unfinished-count
-         show-references)
+         unfinished-count)
 (require data/queue
          data/interval-map
          compiler/module-suffix
          "collector.rkt"
          "record.rkt"
-         "source.rkt"
          "../log.rkt"
-         "../project/raco-mod.rkt"
-         "../references/group.rkt")
+         "../project/raco-mod.rkt")
 
 ; NOTE: on a 10-core M-series Mac (Racket 9.3 CS, 154 files), throughput with c parallel
 ; workers was 4.8/6.3/7.6/8.6/8.8/9.1/8.9/8.4 files/s for c = 1/2/3/4/5/6/8/10: expansion
@@ -163,53 +160,6 @@
     (file-references file
                      (bytes->string/utf-8 (record-text rec))
                      (for/list ([reference (in-set references)]) (rest reference)))))
-
-(define (show-references editor filename id [parent #f])
-  (define references
-    (append-map file-group-references
-                (group-references (references-to filename id)
-                                  #:current-text
-                                  (λ (path) (and (file-exists? path) (source-text path))))))
-
-  (cond
-    [(empty? references)
-     (message-box "No References" (format "No references found for ~a in ~a" id filename))]
-    [else
-     (define references-choice-frame
-       (new frame% [label (format "References of ~a" id)] [width 600] [height 400] [parent parent]))
-     (define choices
-       (for/list ([r (in-list references)])
-         (format "~a:~a" (reference-path r) (add1 (reference-line r)))))
-
-     (define _list-box
-       (new list-box%
-         [parent references-choice-frame]
-         [label "References:"]
-         [choices choices]
-         [style '(single)]
-         [callback
-          (lambda (lb event)
-            (when (eq? (send event get-event-type) 'list-box-dclick)
-              (define selection (send lb get-selection))
-              (when selection
-                (define selected (list-ref references selection))
-                (define ref-file (reference-path selected))
-                (define-values (start end _found?) (place-in selected (source-text ref-file)))
-                (send references-choice-frame show #f)
-                (define editor-frame (send+ editor (get-tab) (get-frame)))
-                (prepare-editor-for editor-frame ref-file)
-                (send+ editor-frame (get-editor) (set-position start end))
-                (log:info "Jump to reference ~a:~a" ref-file (reference-line selected)))))]))
-
-     (send references-choice-frame center)
-     (send references-choice-frame show #t)
-     references-choice-frame]))
-
-(define (prepare-editor-for frame path)
-  (define tab-of-path-<?> (send frame find-matching-tab path))
-  (if tab-of-path-<?>
-      (send frame change-to-tab tab-of-path-<?>)
-      (send frame open-in-new-tab path)))
 
 (module+ test
   (require rackunit
