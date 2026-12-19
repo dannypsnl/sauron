@@ -228,3 +228,104 @@
       (send dc set-text-foreground foreground)
       (send dc set-text-mode text-mode)
       (send dc set-smoothing smoothing))))
+
+(module+ test
+  (require rackunit
+           "../test-screen.rkt")
+
+  (define (open-editor [code ""])
+    (define editor (new (symbol-popup-mixin racket:text%)))
+    (send editor insert code)
+    (send editor set-max-undo-history 'forever)
+    (send editor set-admin (new test-screen%))
+    editor)
+  (define (press! editor . keys)
+    (for ([key (in-list keys)])
+      (send editor on-char (new key-event% [key-code key]))))
+  (define (type! editor text) (apply press! editor (string->list text)))
+  (define (after-typing text [code ""])
+    (define editor (open-editor code))
+    (type! editor text)
+    editor)
+  (define (code-in editor) (send editor get-text))
+  (define (shown editor)
+    (for/list ([s (in-list (send editor popup-symbols))])
+      (string-append (symbol-text s) " " (symbol-name s))))
+  (test-case "typing after a backslash narrows the list"
+    (define editor (after-typing "(f \\gam"))
+    (check-equal? (shown editor) '("γ gamma" "Γ Gamma"))
+    (press! editor #\backspace #\backspace)
+    (check-not-false (subset? '("γ gg" "γ gamma" "Γ Gamma") (shown editor)))
+    (type! editor "am")
+    (check-equal? (shown editor) '("γ gamma" "Γ Gamma"))
+    (type! editor "zzz")
+    (check-equal? (shown editor) '())
+    (check-equal? (code-in editor) "(f \\gamzzz"))
+
+  (test-case "a backslash alone lists every symbol"
+    (check-true (> (length (shown (after-typing "\\"))) 400)))
+
+  (test-case "enter and tab insert the selected symbol, one undo brings the name back"
+    (for ([key '(#\return #\tab)])
+      (define editor (after-typing "(f \\gam"))
+      (press! editor 'down key)
+      (check-equal? (code-in editor) "(f Γ")
+      (check-equal? (send editor get-start-position) (string-length "(f Γ"))
+      (check-equal? (shown editor) '())
+      (send editor undo)
+      (check-equal? (code-in editor) "(f \\gam")))
+
+  (test-case "up from the first symbol goes to the last"
+    (define editor (after-typing "\\gam"))
+    (press! editor 'up #\return)
+    (check-equal? (code-in editor) "Γ"))
+
+  (test-case "space inserts a fully typed name, and leaves an unfinished one"
+    (check-equal? (code-in (after-typing "\\in ")) "∈ ")
+    (check-equal? (code-in (after-typing "x\\in y")) "x∈ y")
+    (check-equal? (code-in (after-typing "\\alph x")) "\\alph x"))
+
+  (test-case "escape closes the list until the next backslash"
+    (define editor (after-typing "\\al"))
+    (press! editor 'escape)
+    (type! editor "p")
+    (check-equal? (shown editor) '())
+    (check-equal? (code-in editor) "\\alp")
+    (type! editor " \\gam")
+    (check-equal? (shown editor) '("γ gamma" "Γ Gamma")))
+
+  (test-case "enter is a normal enter when no list is open"
+    (define editor (after-typing "\\nothing"))
+    (press! editor #\return)
+    (check-equal? (code-in editor) "\\nothing\n"))
+
+  (test-case "no list in strings and characters, but in comments"
+    (check-equal? (shown (after-typing "\"a\\n")) '())
+    (check-equal? (shown (after-typing "#rx\"\\a")) '())
+    (check-equal? (shown (after-typing "#\\a")) '())
+    (check-equal? (shown (after-typing "; \\gam")) '("γ gamma" "Γ Gamma")))
+
+  (test-case "moving the cursor or editing elsewhere closes the list"
+    (for ([act (list (λ (editor) (press! editor 'left))
+                     (λ (editor) (send editor set-position 0))
+                     (λ (editor) (send editor insert "x" 0))
+                     (λ (editor) (send editor undo)))])
+      (define editor (after-typing "(f \\al"))
+      (act editor)
+      (check-equal? (shown editor) '())))
+
+  (test-case "the list hides while another window is used, and comes back with the same selection"
+    (define editor (after-typing "\\gam"))
+    (press! editor 'down)
+    (send editor on-focus #f)
+    (check-equal? (shown editor) '())
+    (send editor on-focus #t)
+    (check-equal? (shown editor) '("γ gamma" "Γ Gamma"))
+    (press! editor #\return)
+    (check-equal? (code-in editor) "Γ"))
+
+  (test-case "moving the cursor behind a name does not open the list"
+    (define editor (open-editor "(f \\al)"))
+    (send editor set-position (string-length "(f \\a"))
+    (press! editor 'right)
+    (check-equal? (shown editor) '())))
