@@ -78,16 +78,13 @@
       (new page-pane% [model model] [redraw (λ () (redraw! page-canvas))]
            [resize (λ (x) (send content resize! (+ (send page-canvas get-x) x)))]))
 
-    (define/public (prepare!)
+    (define/public (open! direction)
       (unless painter
         (change-children (λ (_) (list content)))
         (with-handlers ([exn:fail? (λ (e) (show-unavailable! (exn-message e)))])
           (set! painter (make-painter))
           (unless page-canvas
-            (add-canvases!)))))
-
-    (define/public (open! direction)
-      (prepare!)
+            (add-canvases!))))
       (when (is-iconized?)
         (iconize #f))
       (send model refresh!)
@@ -212,16 +209,18 @@
            sauron/version-control/layout
            "test-repository.rkt")
 
+  (define hidden-frame%
+    (class version-control-frame%
+      (super-new [open-file (λ (path) (set! opened (cons path opened)))])
+      (define/override (show _) (void))))
   (define opened '())
   (define (call-with-window files use)
     (call-with-repository
      (λ ()
        (set! opened '())
        (for ([name files]) (display-to-file "line\n" name))
-       (define frame
-         (new version-control-frame% [open-file (λ (path) (set! opened (cons path opened)))]))
-       (send frame prepare!)
-       (send (send frame get-model) refresh!)
+       (define frame (new hidden-frame%))
+       (send frame open! #f)
        (settle! frame)
        (use frame (send frame get-model) (send frame get-message))
        (send frame close-canvases!))))
@@ -362,7 +361,9 @@
         (send message insert "draft")
         (press! frame 'escape)
         (check-false (send frame get-painter))
-        (send frame prepare!)
+        (send frame open! 'outgoing)
+        (settle! frame)
+        (check-equal? (send model get-shown) 'outgoing)
         (check-not-false (send frame get-painter))
         (check-equal? (canvases) before)
         (check-equal? (send message get-text) "draft"))))
@@ -385,5 +386,6 @@
         (define usual (children))
         (send frame show-unavailable! "no Metal device")
         (check-regexp-match #rx"Skia.*\n\nno Metal device$" (send (send (first (children)) get-editor) get-text))
-        (send frame prepare!)
+        (send frame open! #f)
+        (settle! frame)
         (check-equal? (children) usual)))))
