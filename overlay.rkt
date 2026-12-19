@@ -7,6 +7,8 @@
          popup-border-color
          popup-background-color
          popup-selected-color
+         match-color
+         other-match-color
          plain-character?
          pad-to-show!
          editor-font
@@ -27,6 +29,8 @@
 (define (popup-border-color) (mix (background-color) (text-color) 0.25))
 (define (popup-background-color) (mix (background-color) (text-color) 0.04))
 (define (popup-selected-color) (mix (background-color) highlight-tint 0.25))
+(define (match-color) (mix (background-color) highlight-tint 0.45))
+(define (other-match-color) (mix (background-color) highlight-tint 0.18))
 
 (define (plain-character? event)
   (define key (send event get-key-code))

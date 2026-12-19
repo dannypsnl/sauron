@@ -38,17 +38,17 @@ Editor can auto formatting your racket file.
 
 @section[#:tag "references"]{References}
 
-@litchar{c+b} on a definition opens a window with the references to it. The left side lists them by file with their line numbers, the right side previews the selected one.
+@litchar{c+b} on a definition opens a window with the references to it. The left side lists them by file with their line numbers, the right side shows the code around the selected one. The window needs a GPU; when it cannot be used, the window tells why.
 
 @itemlist[
  @item{@litchar{<up>}/@litchar{<down>} select a reference and preview it}
  @item{@litchar{<enter>} or double click jump to it, the window stays open}
- @item{@litchar{<esc>} close the window}
+ @item{@litchar{<esc>} or @litchar{c+b} close the window}
  ]
 
-The next @litchar{c+b} refills the same window. The definition itself is not listed.
+@litchar{c+b} on another definition refills the same window. The definition itself is not listed.
 
-References come from the last analysis of the saved files. If a file has changed since, a reference is shown where its line is now; when the line itself has changed, its text is dimmed and the preview says so. While the project is still being analyzed, the title tells how many files are left.
+References come from the last analysis of the saved files. If a file has changed since, a reference is shown where its line is now; when the line itself has changed, its text is dimmed and the preview says so. While the project is still being analyzed, the line above the list tells how many files are left.
 
 @section{Panel: REPL}
 

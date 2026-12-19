@@ -12,7 +12,7 @@
          "relocate.rkt")
 
 (struct file-group (name references) #:transparent)
-(struct reference (path analyzed start end line text found?) #:transparent)
+(struct reference (path analyzed start end line text column found?) #:transparent)
 
 (define (group-references found
                           #:current-text current-text
@@ -44,7 +44,10 @@
           (values current current-starts current-start)
           (values analyzed analyzed-starts start)))
     (define line (line-at starts position))
-    (reference path analyzed start end line (one-line (line-text text starts line)) found?)))
+    (define whole-line (line-text text starts line))
+    (define indentation (- (string-length whole-line) (string-length (string-trim whole-line #:right? #f))))
+    (define column (- position (vector-ref starts line) indentation))
+    (reference path analyzed start end line (one-line whole-line) column found?)))
 
 (define (place-in r current)
   ((relocator (reference-analyzed r) current) (reference-start r) (reference-end r)))

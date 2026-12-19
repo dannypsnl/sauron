@@ -2,84 +2,96 @@
 (provide show-references
          show-not-analyzed)
 (require framework
+         "../drawing/shortcut.rkt"
+         "../drawing/split.rkt"
          "group.rkt"
          "jump.rkt"
-         "list.rkt"
+         "model.rkt"
+         "panes.rkt"
          "place.rkt"
          "preview.rkt"
          "../collect/api.rkt"
+         "../drawing/layout.rkt"
          "../theme.rkt")
 
 (define longest-label 200)
+(define toggle-window-key (shortcut #\b #:command? #t))
+
+(define content-panel%
+  (class split-panel%
+    (super-new [narrowest-left 240] [narrowest-right 320])
+    (define/override (place-right left width height)
+      (list (list left 0 width header-height)
+            (list left header-height width (- height header-height))))))
 
 (define references-window%
   (class placed-frame%
     (super-new [label "References"])
-    (inherit get-divided-panel restore-divider! set-label show)
+    (inherit open-drawing! add-canvas! redraw! redraw-all! focus-on! dismiss!
+             get-left-width set-left-width! set-label show)
 
-    (define rows (new reference-list%
-                      [on-select (λ (r) (preview-reference r))]
-                      [on-open (λ (_) (jump))]))
-    (define rows-canvas
-      (new themed-editor-canvas% [parent (get-divided-panel)] [editor rows] [style '(no-hscroll)]))
-    (define preview-panel (new vertical-panel% [parent (get-divided-panel)]))
+    (define list-canvas #f)
+    (define header-canvas #f)
+    (define model (new references-model% [current-text current-text] [on-change (λ () (show-selected!))]))
+    (define/public (get-model) model)
+
+    (define content (new content-panel% [parent this] [left-width (get-left-width)]))
     (define preview (new preview%))
-    (new themed-editor-canvas% [parent preview-panel] [editor preview])
-    (define note (new message% [parent preview-panel] [label ""] [auto-resize #t] [style '(deleted)]))
-    (restore-divider!)
-
-    (define/public (get-rows) rows)
     (define/public (get-preview) preview)
-    (define/public (get-note)
-      (and (memq note (send preview-panel get-children)) (send note get-label)))
+    (define preview-canvas
+      (new themed-editor-canvas% [parent content] [editor preview]
+           [style '(no-border auto-hscroll auto-vscroll)] [horizontal-inset 0] [vertical-inset 8]))
+    (define (show-selected!)
+      (send preview show! (get-field shown model))
+      (redraw-all!))
 
-    (define/public (present title groups message)
-      (set-label (substring title 0 (min longest-label (string-length title))))
-      (if (empty? groups)
-          (send rows show-message message)
-          (send rows show-groups groups))
+    (define list-pane
+      (new list-pane% [model model] [redraw (λ () (redraw! list-canvas))]
+           [resize (λ (x)
+                     (send content resize! x)
+                     (set-left-width! (send content get-left-width)))]))
+    (define header-pane (new code-header-pane% [model model] [redraw (λ () (redraw! header-canvas))]))
+
+    (define/override (get-content) content)
+    (define/override (add-canvases!)
+      (set! list-canvas
+            (add-canvas! content list-pane
+                         #:on-double-click (λ (_x _y) (when (reference? (get-field pressed list-pane)) (jump!)))))
+      (set! header-canvas (add-canvas! content header-pane))
+      (send content change-children (λ (_) (list list-canvas header-canvas preview-canvas))))
+
+    (define/public (present! title detail groups note)
+      (define label (format "References: ~a" title))
+      (set-label (substring label 0 (min longest-label (string-length label))))
+      (open-drawing!)
+      (send model present! title detail groups note)
+      (send list-pane show-from-start!)
       (show #t)
-      (send rows-canvas focus))
+      (focus-on! list-canvas))
 
-    (define/private (preview-reference r)
-      (cond
-        [r
-         (define current (current-text (reference-path r)))
-         (define-values (start end found?) (place-in r (or current (reference-analyzed r))))
-         (send preview show-text (or current (reference-analyzed r)) start (and found? end))
-         (set-note! (cond
-                      [(not current) "This file no longer exists"]
-                      [(not found?) "This line changed after it was analyzed"]
-                      [else #f]))]
-        [else
-         (send preview show-nothing)
-         (set-note! #f)]))
-    (define/private (set-note! text)
-      (when text (send note set-label text))
-      (send preview-panel change-children
-            (λ (children)
-              (append (remq note children) (if text (list note) '())))))
+    (define (jump!)
+      (define selected (get-field selected model))
+      (when selected
+        (send model select! selected)
+        (jump-to selected)))
 
-    (define/private (jump)
-      (define r (send rows selected-reference))
-      (when r
-        (preview-reference r)
-        (jump-to r)))
-
-    (define/override (on-subwindow-char receiver event)
+    (define/override (press-key! _receiver event)
+      (define (press action) (action) #t)
       (case (send event get-key-code)
-        [(escape) (show #f) #t]
-        [(up) (send rows move-selection -1) #t]
-        [(down) (send rows move-selection 1) #t]
-        [(#\return numpad-enter) (jump) #t]
-        [else (super on-subwindow-char receiver event)]))))
+        [(up) (press (λ () (send list-pane move! -1)))]
+        [(down) (press (λ () (send list-pane move! 1)))]
+        [(#\return numpad-enter) (press jump!)]
+        [else (and (pressed? toggle-window-key event) (press (λ () (dismiss!))))]))))
 
 (define window #f)
 (define window-class (make-parameter references-window%))
 (define (open-window)
-  (unless (and window (send window is-shown?))
+  (unless window
     (set! window (new (window-class))))
   window)
+
+(define (counted count thing)
+  (format "~a ~a~a" count thing (if (= count 1) "" "s")))
 
 (define (show-references path id)
   (define unfinished (unfinished-count))
@@ -89,24 +101,23 @@
                       #:project (preferences:get 'current-project)
                       #:first-file path))
   (define count (for/sum ([group (in-list groups)]) (length (file-group-references group))))
-  (define still-analyzing
-    (if (zero? unfinished) "" (format ", ~a more files to analyze" unfinished)))
-  (send (open-window) present
-        (format "References to ~a (~a)~a" id count still-analyzing)
+  (send (open-window) present!
+        (format "~a" id)
+        (string-append (format "~a in ~a" (counted count "reference") (counted (length groups) "file"))
+                       (if (zero? unfinished) "" (format ", ~a still to analyze" (counted unfinished "file"))))
         groups
-        (if (zero? unfinished) "No references found" "No references found yet")))
+        (and (null? groups) (if (zero? unfinished) "No references found" "No references found yet"))))
 
 (define (show-not-analyzed path)
   (define-values (_directory name _directory?) (split-path path))
-  (send (open-window) present
-        (format "References in ~a" name)
-        '()
-        "Not analyzed yet, try again in a moment"))
+  (send (open-window) present!
+        (path->string name) #f '() "Not analyzed yet, try again in a moment"))
 
 (module+ main
   (require compiler/module-suffix
            "../test-preferences.rkt")
-  (isolate-preferences!)
+  (isolate-preferences! #:except look-of-drracket?)
+  (color-prefs:register-info-based-color-schemes)
   (define project (normalize-path (make-temporary-directory "shapes~a")))
   (void (plumber-add-flush! (current-plumber)
                             (λ (_) (delete-directory/files project #:must-exist? #f))))
@@ -212,21 +223,27 @@
     (file "using.rkt" "#lang racket/base" "\"中文\"" "(require \"defining.rkt\")" "x" "(list x)"))
   (for ([path (list defining using)]) (await-record path))
 
-  (define (press key) (send window on-subwindow-char window (new key-event% [key-code key])))
+  (define (press key [command? #f])
+    (define mac? (eq? (system-type 'os) 'macosx))
+    (send window on-subwindow-char window
+          (new key-event% [key-code key]
+               [meta-down (and command? mac?)] [control-down (and command? (not mac?))])))
+  (define (of-model get) (get (send window get-model)))
+  (define (header) (of-model (λ (model) (list (get-field title model) (get-field detail model)))))
   (define (selected)
-    (define r (send (send window get-rows) selected-reference))
+    (define r (of-model (λ (model) (get-field selected model))))
     (and r (format "~a: ~a" (add1 (reference-line r)) (reference-text r))))
+  (define (shown) (of-model (λ (model) (get-field shown model))))
   (define (previewed)
-    (define preview (send window get-preview))
-    (match (send preview marked-range)
-      [(cons start end)
-       (format "~a: ~a" (add1 (send preview position-paragraph start))
-               (send preview get-text start end))]
-      [#f #f]))
+    (match (and (shown) (code-selected (shown)))
+      [(mark start (? values end))
+       (define preview (send window get-preview))
+       (format "~a: ~a" (add1 (send preview position-paragraph start)) (send preview get-text start end))]
+      [_ #f]))
 
   (test-case "references of a global in two files, without the locals of the same name"
     (show-references defining 'x)
-    (check-equal? (send window get-label) "References to x (4)")
+    (check-equal? (header) '("x" "4 references in 2 files"))
     (define steps
       (for/list ([_ (in-range 5)])
         (begin0 (list (selected) (previewed))
@@ -239,35 +256,41 @@
                     ("5: (list x)" "5: x")))
     (check-equal? opened '()))
 
-  (test-case "enter jumps and leaves the window open, escape closes it"
+  (test-case "every reference in the shown file is marked"
+    (show-references defining 'x)
+    (check-equal? (length (code-marks (shown))) 2))
+
+  (test-case "enter jumps and leaves the window open, escape and cmd+b close it"
     (press #\return)
-    (check-equal? opened (list using))
+    (check-equal? opened (list defining))
     (check-true (send window is-shown?))
     (press 'escape)
+    (check-false (send window is-shown?))
+    (show-references defining 'x)
+    (check-true (send window is-shown?))
+    (press #\b #t)
     (check-false (send window is-shown?)))
 
-  (test-case "another name refills the window while it is open"
+  (test-case "another name refills the window"
     (show-references defining 'x)
     (define first-window window)
     (show-references defining 'f)
     (check-eq? window first-window)
-    (check-equal? (send window get-label) "References to f (1)")
+    (check-equal? (header) '("f" "1 reference in 1 file"))
     (check-equal? (list (selected) (previewed)) '("6: (f x)" "6: f")))
 
   (test-case "without references, the window says so"
-    (show-references defining 'unused)
-    (check-equal? (send window get-label) "References to unused (1)")
     (show-references using 'nothing)
-    (check-equal? (send window get-label) "References to nothing (0)")
-    (check-equal? (list (selected) (previewed)) '(#f #f))
-    (check-equal? (send (send window get-preview) get-text) "")
+    (check-equal? (header) '("nothing" "0 references in 0 files"))
+    (check-equal? (of-model (λ (model) (get-field note model))) "No references found")
+    (check-equal? (list (selected) (shown)) '(#f #f))
     (press 'down)
     (press #\return)
-    (check-equal? opened (list using)))
+    (check-equal? opened (list defining)))
 
   (test-case "a file that is not analyzed is said to be so"
     (show-not-analyzed (build-path directory "other.rkt"))
-    (check-equal? (send window get-label) "References in other.rkt")
+    (check-equal? (send window get-label) "References: other.rkt")
     (check-false (selected)))
 
   (test-case "a file that changes or is deleted while the window is open"
@@ -275,14 +298,15 @@
     (file "defining.rkt" "#lang racket/base" "" "(f x)")
     (press #\return)
     (check-equal? (previewed) "3: f")
-    (check-false (send window get-note))
+    (check-false (code-note (shown)))
     (file "defining.rkt" "#lang racket/base" "" "(f 1)")
     (press #\return)
     (check-false (previewed))
-    (check-equal? (send window get-note) "This line changed after it was analyzed")
+    (check-equal? (code-note (shown)) "This line changed after it was analyzed")
     (delete-file defining)
     (press #\return)
-    (check-equal? (send window get-note) "This file no longer exists")
+    (check-equal? (code-note (shown)) "This file no longer exists")
     (check-equal? (length opened) 3))
 
+  (send window close-canvases!)
   (delete-directory/files directory))
