@@ -14,6 +14,7 @@
          compiler/module-suffix
          "collector.rkt"
          "record.rkt"
+         "source.rkt"
          "../log.rkt"
          "../project/raco-mod.rkt"
          "../references/group.rkt")
@@ -158,7 +159,10 @@
 
 (define (show-references editor filename id [parent #f])
   (define references
-    (append-map file-group-references (group-references (references-to filename id))))
+    (append-map file-group-references
+                (group-references (references-to filename id)
+                                  #:current-text
+                                  (λ (path) (and (file-exists? path) (source-text path))))))
 
   (cond
     [(empty? references)
@@ -168,7 +172,7 @@
        (new frame% [label (format "References of ~a" id)] [width 600] [height 400] [parent parent]))
      (define choices
        (for/list ([r (in-list references)])
-         (format "~a:~a:~a" (reference-path r) (add1 (reference-line r)) (reference-column r))))
+         (format "~a:~a" (reference-path r) (add1 (reference-line r)))))
 
      (define _list-box
        (new list-box%
@@ -181,13 +185,14 @@
             (when (eq? (send event get-event-type) 'list-box-dclick)
               (define selection (send lb get-selection))
               (when selection
-                (match-define (reference ref-file start end line column _text)
-                  (list-ref references selection))
+                (define selected (list-ref references selection))
+                (define ref-file (reference-path selected))
+                (define-values (start end _found?) (place-in selected (source-text ref-file)))
                 (send references-choice-frame show #f)
                 (define editor-frame (send+ editor (get-tab) (get-frame)))
                 (prepare-editor-for editor-frame ref-file)
                 (send+ editor-frame (get-editor) (set-position start end))
-                (log:info "Jump to reference ~a:~a:~a" ref-file line column))))]))
+                (log:info "Jump to reference ~a:~a" ref-file (reference-line selected)))))]))
 
      (send references-choice-frame center)
      (send references-choice-frame show #t)
