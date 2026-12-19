@@ -108,7 +108,7 @@
                     #:shown (send model get-shown)
                     #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [else #f])
                     #:hovered hovered
-                    #:scroll shown-scroll))
+                    #:scroll (round shown-scroll)))
 
     (define/public (move! steps)
       (send model move! steps)
@@ -182,7 +182,7 @@
 
     (define/override (view)
       (page-view type width height (send model current-page)
-                 #:hovered hovered #:scroll shown-scroll #:scroll-x scroll-x))
+                 #:hovered hovered #:scroll (round shown-scroll) #:scroll-x scroll-x))
 
     (define/override (scroll-by! distance-x distance-y)
       (when type
@@ -325,6 +325,15 @@
           (send unseen point! 10 50)
           (send unseen release! 10 50)
           (check-equal? (get-field scroll unseen) 0)))))
+
+  (test-case "rows stay on whole pixels while the list glides"
+    (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
+      (λ (model pane)
+        (draw! pane)
+        (send pane scroll-by! 0 100)
+        (for ([_ 5])
+          (define top (target-y (find-target (draw! pane) (row-of "file-20"))))
+          (check-= top (round top) 0)))))
 
   (test-case "dragging the scrollbar to its end shows the last row"
     (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
