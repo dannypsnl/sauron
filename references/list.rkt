@@ -130,3 +130,74 @@
       [(and (<= (+ kept step) (string-length text)) (fits? (shortened (+ kept step))))
        (grow (+ kept step) step)]
       [else (grow kept (quotient step 2))])))
+
+(module+ test
+  (require rackunit
+           "../test-preferences.rkt"
+           "../test-screen.rkt")
+
+  (isolate-preferences!)
+
+  (define (lines-of name . lines)
+    (file-group name (for/list ([line (in-list lines)])
+                       (reference (build-path name) "" 0 0 line (format "line ~a" line) #t))))
+  (define two-files (list (lines-of "a.rkt" 3 8) (lines-of "b.rkt" 1)))
+
+  (define (open-list groups)
+    (define selections '())
+    (define opened '())
+    (define rows
+      (new reference-list%
+           [on-select (λ (r) (set! selections (cons (and r (place-of r)) selections)))]
+           [on-open (λ (r) (set! opened (cons (place-of r) opened)))]))
+    (send rows set-admin (new test-screen%))
+    (send rows show-groups groups)
+    (values rows (λ () selections) (λ () opened)))
+  (define (place-of r)
+    (list (path->string (reference-path r)) (reference-line r)))
+  (define (selected rows) (place-of (send rows selected-reference)))
+
+  (test-case "moving skips the file names and stops at both ends"
+    (define-values (rows selections _opened) (open-list two-files))
+    (check-equal? (selected rows) '("a.rkt" 3))
+    (for ([step '(-1 1 1 1 -1)]
+          [expected '(("a.rkt" 3) ("a.rkt" 8) ("b.rkt" 1) ("b.rkt" 1) ("a.rkt" 8))])
+      (send rows move-selection step)
+      (check-equal? (selected rows) expected))
+    (check-equal? (reverse (selections))
+                  '(("a.rkt" 3) ("a.rkt" 8) ("b.rkt" 1) ("a.rkt" 8))))
+
+  (define (row-y rows row) (add1 (send rows line-location row)))
+  (define (click rows row [time 0])
+    (send rows on-event (new mouse-event% [event-type 'left-down] [left-down #t]
+                             [x 50] [y (exact-ceiling (row-y rows row))] [time-stamp time])))
+
+  (test-case "a click selects, a double click opens, file names react to neither"
+    (define-values (rows _selections opened) (open-list two-files))
+    (click rows 4)
+    (check-equal? (selected rows) '("b.rkt" 1))
+    (click rows 3 1)
+    (click rows 3 2)
+    (send rows on-event (new mouse-event% [event-type 'left-down] [left-down #t] [x 50] [y 290]))
+    (check-equal? (selected rows) '("b.rkt" 1))
+    (check-equal? (opened) '())
+    (click rows 2 10000)
+    (click rows 2 10001)
+    (check-equal? (opened) '(("a.rkt" 8)))
+    (click rows 2 10002)
+    (check-equal? (opened) '(("a.rkt" 8))))
+
+  (test-case "a message replaces the references"
+    (define-values (rows selections _opened) (open-list two-files))
+    (send rows show-message "No references found")
+    (check-false (send rows selected-reference))
+    (check-false (first (selections)))
+    (send rows move-selection 1)
+    (check-false (send rows selected-reference)))
+
+  (test-case "text that does not fit is cut, a file name keeps its end"
+    (define (at-most n) (λ (text) (<= (string-length text) n)))
+    (check-equal? (shorten "(define d 1)" (at-most 12)) "(define d 1)")
+    (check-equal? (shorten "(define d 1)" (at-most 8)) "(define…")
+    (check-equal? (shorten "/long/a.rkt" (at-most 6) #:keep-end? #t) "…a.rkt")
+    (check-equal? (shorten "(define d 1)" (at-most 0)) "…")))
