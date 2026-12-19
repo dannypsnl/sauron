@@ -14,7 +14,10 @@
          files-to-lose
          discard-all!
          discard!
-         read-diff)
+         read-diff
+         fetch!
+         push!
+         pull!)
 
 (require sauron/cmd/execute
          sauron/version-control/parse-git
@@ -159,6 +162,13 @@
 
 (define (empty-tree root)
   (git-answer root "hash-object" "-t" "tree" "--stdin"))
+
+(define (fetch! root)
+  (git-output root "fetch"))
+(define (push! root)
+  (git-output root "-c" "push.autoSetupRemote=true" "push"))
+(define (pull! root)
+  (git-output root "pull"))
 
 (module+ test
   (require rackunit
@@ -463,4 +473,37 @@
        (display-to-file (make-string (add1 largest-file) #\x) "wide")
        (check-equal? (diff-of "binary") (diff (vector) "Binary file"))
        (check-equal? (diff-of "long") (diff (vector) "Too large to show, 50001 lines changed"))
-       (check-equal? (diff-of "wide") (diff (vector) "Too large to show, 10 MB"))))))
+       (check-equal? (diff-of "wide") (diff (vector) "Too large to show, 10 MB")))))
+
+  (define (remote-subjects branch)
+    (string-split (git "--git-dir" "../remote" "log" "--format=%s" branch) "\n"))
+
+  (test-case "push and pull"
+    (call-with-clone #:ahead '("a" "b")
+      (λ ()
+        (push! (current-directory))
+        (check-equal? (remote-subjects "main") '("add b" "add a" "add first"))))
+    (call-with-clone #:behind '("c" "d")
+      (λ ()
+        (pull! (current-directory))
+        (check-equal? (string-split (git "log" "--format=%s") "\n") '("add d" "add c" "add first")))))
+
+  (test-case "pushing a new branch publishes and tracks it"
+    (call-with-clone
+      (λ ()
+        (git "checkout" "-b" "topic" "--no-track")
+        (commit-file "a")
+        (push! (current-directory))
+        (check-equal? (remote-subjects "topic") '("add a" "add first"))
+        (check-equal? (branch-upstream (repository-branch (read-current))) "origin/topic"))))
+
+  (test-case "git's reason is raised when the remote cannot be used"
+    (call-with-clone #:ahead '("a") #:behind '("c")
+      (λ ()
+        (check-exn #rx"rejected" (λ () (push! (current-directory))))
+        (check-equal? (remote-subjects "main") '("add c" "add first"))
+        (display-to-file "mine" "c")
+        (check-exn #rx"diverg|overwritten" (λ () (pull! (current-directory))))
+        (check-equal? (file->string "c") "mine")
+        (git "remote" "set-url" "origin" "../missing")
+        (check-exn #rx"missing" (λ () (fetch! (current-directory))))))))
