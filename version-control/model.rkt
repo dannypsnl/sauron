@@ -81,7 +81,6 @@
       (set! selected #f)
       (set! selected-diff #f)
       (set! latest-diff #f)
-      (set! awaited-direction #f)
       (set! problem reason))
 
     (define/private (show-repository! answer)
