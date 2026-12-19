@@ -28,7 +28,7 @@
                  [preferences:low-level-put-preferences void]
                  [preferences:current-layer (preferences:new-layer (preferences:current-layer))]
                  [current-message-box (λ arguments (error 'dialog "unexpected: ~s" arguments))])
-    (preferences:set-default 'current-project repository path-string?)
+    (preferences:set-default 'current-project repository (or/c #f path-string?))
     (unless (equal? (preferences:get 'current-project) repository)
       (error 'call-with-repository "refusing to run git outside of the temporary repository"))
     (putenv "GIT_CONFIG_GLOBAL" (path->string (build-path repository ".git" "isolated-config")))
