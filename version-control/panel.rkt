@@ -71,18 +71,23 @@
     (define/public (update-status)
       ; show current status one file one line
       (define status (run '("git" "status" "--short" "--untracked-files=all" "-z")))
-      (for ([output (string-split (get-output-string (result-output status)) "\0")])
-        (define-values (kind filename) (parse-git-output output))
+      (for ([changed (parse-git-status (get-output-string (result-output status)))])
+        (match-define (change kind filename renamed-from) changed)
+        (define (path-of filename)
+          (build-path (preferences:get 'current-project) filename))
         (new file-object% [parent files-zone]
           [filename filename]
           [λ-add-to-ready
            (λ (this filename)
              (log:debug "add ~a to ready" filename)
-             (run (list "git" "add" (build-path (preferences:get 'current-project) filename))))]
+             (when renamed-from
+               (run (list "git" "update-index" "--force-remove" "--" (path-of renamed-from))))
+             (run (list "git" "add" (path-of filename))))]
           [λ-remove-from-ready
            (λ (this filename)
              (log:debug "remove ~a from ready" filename)
-             (run (list "git" "reset" "HEAD" (build-path (preferences:get 'current-project) filename))))]
+             (run (list* "git" "reset" "HEAD" "--" (path-of filename)
+                         (if renamed-from (list (path-of renamed-from)) '()))))]
           [status kind])))
 
     ;;; init
@@ -167,6 +172,81 @@
         (list panel)
         (append-map files-in
                     (if (is-a? panel area-container<%>) (send panel get-children) '()))))
+
+  (define (check-round-trip prepare #:name name #:selected selected #:unselected unselected)
+    (call-with-repository
+     (λ ()
+       (display-to-file "1\n2\n3\n4\n" "old.txt")
+       (git "add" "old.txt")
+       (git "commit" "-m" "first")
+       (prepare)
+       (define (status) (string-split (git "status" "--short" "--untracked-files=all" "-z") "\0"))
+       (define files (files-in (open-panel)))
+       (check-equal? (map (λ (file) (get-field filename file)) files) (list name))
+       (define file (first files))
+       (send file add-to-ready)
+       (check-equal? (status) selected)
+       (send file remove-from-ready)
+       (check-equal? (status) unselected)
+       (send file add-to-ready)
+       (check-equal? (status) selected))))
+
+  (test-case "selecting a renamed file covers both of its names"
+    (check-round-trip (λ () (git "mv" "old.txt" "new.txt"))
+                      #:name "new.txt"
+                      #:selected '("R  new.txt" "old.txt")
+                      #:unselected '(" D old.txt" "?? new.txt")))
+  (test-case "selecting a renamed and then modified file"
+    (check-round-trip (λ ()
+                        (git "mv" "old.txt" "new.txt")
+                        (display-to-file "5\n" "new.txt" #:exists 'append))
+                      #:name "new.txt"
+                      #:selected '("R  new.txt" "old.txt")
+                      #:unselected '(" D old.txt" "?? new.txt")))
+  (test-case "selecting a file moved into a directory named after it"
+    (check-round-trip (λ ()
+                        (git "mv" "old.txt" "new.txt")
+                        (make-directory "old.txt")
+                        (git "mv" "new.txt" "old.txt/new.txt"))
+                      #:name "old.txt/new.txt"
+                      #:selected '("R  old.txt/new.txt" "old.txt")
+                      #:unselected '(" D old.txt" "?? old.txt/new.txt")))
+  (test-case "unselecting a copied file leaves its origin alone"
+    (call-with-repository
+     (λ ()
+       (git "config" "status.renames" "copies")
+       (display-to-file "1\n2\n3\n4\n" "origin.txt")
+       (git "add" "origin.txt")
+       (git "commit" "-m" "first")
+       (copy-file "origin.txt" "copy.txt")
+       (display-to-file "5\n" "origin.txt" #:exists 'append)
+       (git "add" ".")
+       (check-equal? (git "status" "--short" "-z") "C  copy.txt\0origin.txt\0M  origin.txt\0")
+       (define files (files-in (open-panel)))
+       (check-equal? (map (λ (file) (get-field filename file)) files) '("copy.txt" "origin.txt"))
+       (send (first files) remove-from-ready)
+       (check-equal? (git "status" "--short" "-z") "M  origin.txt\0?? copy.txt\0"))))
+  (test-case "a conflict can be resolved by selecting the file"
+    (call-with-repository
+     (λ ()
+       (git "commit" "--allow-empty" "-m" "first")
+       (git "checkout" "-b" "theirs")
+       (display-to-file "theirs" "both.txt")
+       (git "add" "both.txt")
+       (git "commit" "-m" "theirs")
+       (git "checkout" "-b" "ours" "HEAD~1")
+       (display-to-file "ours" "both.txt")
+       (git "add" "both.txt")
+       (git "commit" "-m" "ours")
+       (check-exn exn:fail? (λ () (git "merge" "theirs")))
+       (check-equal? (git "status" "--short" "-z") "AA both.txt\0")
+       (send (first (files-in (open-panel))) add-to-ready)
+       (check-equal? (git "status" "--short" "-z") "M  both.txt\0"))))
+  (test-case "selecting a deleted file"
+    (check-round-trip (λ () (git "rm" "old.txt"))
+                      #:name "old.txt"
+                      #:selected '("D  old.txt")
+                      #:unselected '(" D old.txt")))
 
   (define (message-editor-of panel)
     (send (first (send panel get-children)) get-editor))

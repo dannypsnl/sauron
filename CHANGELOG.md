@@ -12,6 +12,8 @@
   the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected
 - git commands with a lot of output no longer freeze DrRacket
 - version control: a failed commit keeps the message and shows git's reason
+- version control: the panel opens when files are renamed, copied, conflicted or changed again after being selected;
+  a renamed file is listed by its new name, selecting or unselecting it covers the old name too
 
 ### v1.6.1
 
