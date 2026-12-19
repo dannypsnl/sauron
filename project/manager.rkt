@@ -35,7 +35,7 @@
            (on-select path)]
           [else
            (message-box "Failed" "project not existed")
-           (remove-workspace! n)
+           (remove-workspace! path)
            (reload-projects)])))
 
     (define list-box
@@ -62,7 +62,7 @@
        (λ (btn event)
          (define n (selected-index))
          (when n
-           (remove-workspace! n)
+           (remove-workspace! (second (list-ref (get-workspaces) n)))
            (reload-projects)))])
 
     (new button% [parent button-panel]
