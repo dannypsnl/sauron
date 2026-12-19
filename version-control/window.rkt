@@ -83,7 +83,9 @@
       (unless painter
         (change-children (λ (_) (list content)))
         (with-handlers ([exn:fail? (λ (e) (show-unavailable! (exn-message e)))])
-          (start-drawing!))))
+          (set! painter (make-painter))
+          (unless page-canvas
+            (add-canvases!)))))
 
     (define/public (open! direction)
       (prepare!)
@@ -96,8 +98,7 @@
       (when changes-canvas
         (send changes-canvas focus)))
 
-    (define (start-drawing!)
-      (set! painter (make-painter))
+    (define (add-canvases!)
       (define (current-painter) painter)
       (set! changes-canvas
             (make-pane-canvas content changes-pane current-painter #:on-error give-up!
@@ -111,17 +112,20 @@
     (define (give-up! e)
       (queue-callback (λ () (show-unavailable! (exn-message e)))))
 
-    (define (stop-drawing!)
-      (for ([canvas (in-list (list changes-canvas footer-canvas page-canvas))] #:when canvas)
-        (send canvas close)
-        (send content delete-child canvas))
-      (set!-values (changes-canvas footer-canvas page-canvas) (values #f #f #f))
+    (define (close-painter!)
       (when painter
         (send painter close!))
       (set! painter #f))
 
+    (define/public (close-canvases!)
+      (for ([canvas (in-list (list changes-canvas footer-canvas page-canvas))] #:when canvas)
+        (send canvas close)
+        (send content delete-child canvas))
+      (set!-values (changes-canvas footer-canvas page-canvas) (values #f #f #f))
+      (close-painter!))
+
     (define/public (show-unavailable! reason)
-      (stop-drawing!)
+      (close-canvases!)
       (define explanation (new message-editor% [on-edit void]))
       (send explanation insert (format unavailable reason))
       (send explanation lock #t)
@@ -166,7 +170,7 @@
 
     (define/augment (on-close)
       (inner (void) on-close)
-      (stop-drawing!))
+      (close-painter!))
     (define (dismiss!)
       (send this on-close)
       (show #f))
@@ -221,7 +225,7 @@
        (send (send frame get-model) refresh!)
        (settle! frame)
        (use frame (send frame get-model) (send frame get-message))
-       (send frame on-close))))
+       (send frame close-canvases!))))
   (define (settle! frame)
     (define deadline (+ (current-inexact-milliseconds) 20000))
     (let wait ()
@@ -351,12 +355,17 @@
         (check-equal? (map dialog-title asked) '("Discard Changes"))
         (check-equal? (map change-filename (send model changes)) '("b")))))
 
-  (test-case "closing and opening again keeps the message"
+  (test-case "closing releases the fonts, opening again keeps the message and the canvases"
     (call-with-window '("a")
       (λ (frame model message)
+        (define (canvases) (send (first (send frame get-children)) get-children))
+        (define before (canvases))
         (send message insert "draft")
         (press! frame 'escape)
+        (check-false (send frame get-painter))
         (send frame prepare!)
+        (check-not-false (send frame get-painter))
+        (check-equal? (canvases) before)
         (check-equal? (send message get-text) "draft"))))
 
   (test-case "another color scheme brings new colors"
