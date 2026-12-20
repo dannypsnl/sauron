@@ -12,6 +12,8 @@
          unstage!
          unstage-all!
          commit!
+         switch-branch!
+         create-branch!
          files-to-lose
          discard-all!
          discard!
@@ -24,7 +26,7 @@
          "parse-git.rkt"
          "diff.rkt")
 
-(struct repository (root branch changes) #:transparent)
+(struct repository (root branch branches changes) #:transparent)
 (struct branch (name detached? remote? destination upstream outgoing incoming) #:transparent)
 (struct commit (hash subject origin) #:transparent)
 
@@ -54,6 +56,7 @@
      (define root (or found (git-output directory "rev-parse" "--show-toplevel")))
      (repository root
                  (read-branch root)
+                 (read-branches root)
                  (parse-git-status (git-output root "status" "--porcelain" "--untracked-files=all" "-z")))]
     [else #f]))
 
@@ -80,6 +83,17 @@
               (read-commits root "@{push}..HEAD")
               (read-commits root "HEAD" "--not" "--remotes"))
           (if upstream (read-commits root "HEAD..@{upstream}") '())))
+
+(define (read-branches root)
+  (define (names namespace depth)
+    (string-split (git-output root "for-each-ref" "--sort=-committerdate" (format "--format=%(refname:lstrip=~a)" depth) namespace)
+                  "\n"))
+  (remove-duplicates (append (names "refs/heads" 2) (remove* '("HEAD") (names "refs/remotes" 3)))))
+
+(define (switch-branch! root name)
+  (git-output root "switch" name))
+(define (create-branch! root name)
+  (git-output root "switch" "--create" name))
 
 (define (read-commits root . range)
   (define log
@@ -198,7 +212,7 @@
        (git "config" "--global" "init.defaultBranch" "main")
        (git "checkout" "-b" "main")
        (display-to-file "" "a.txt")
-       (match-define (repository _ current changes) (read-current))
+       (match-define (repository _ current _ changes) (read-current))
        (check-equal? current (branch "main" #f #f #f #f '() '()))
        (check-equal? changes (list (change 'added 'none "a.txt" #f)))
        (stage! (current-directory) (only-change))

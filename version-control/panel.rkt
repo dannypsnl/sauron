@@ -15,11 +15,14 @@
 
 (define message-height 92)
 
+(define (ask-branch-name parent)
+  (get-text-from-user "New Branch" "Name:" parent "" #:validate (λ (name) (non-empty-string? (string-trim name)))))
+
 (define changes-panel%
   (class (drawing-mixin vertical-panel%)
-    (init-field model open-file leave! page-shown?)
+    (init-field model open-file leave! page-shown? [choose-name ask-branch-name])
     (super-new)
-    (inherit open-drawing! add-canvas! redraw! focus-on! get-tips)
+    (inherit open-drawing! add-canvas! redraw! focus-on! get-tips get-top-level-window)
 
     (define changes-canvas #f)
     (define footer-canvas #f)
@@ -32,7 +35,8 @@
 
     (define content (new vertical-panel% [parent this]))
     (define changes-pane
-      (new changes-pane% [model model] [page-shown? page-shown?] [redraw (λ () (redraw! changes-canvas))]))
+      (new changes-pane% [model model] [page-shown? page-shown?]
+           [redraw (λ () (redraw! changes-canvas))] [choose-branch! (λ () (show-branches!))]))
     (define message-canvas
       (new themed-editor-canvas% [parent content] [editor message] [min-height message-height]
            [stretchable-height #f] [style '(no-border no-hscroll auto-vscroll)]
@@ -79,6 +83,25 @@
       (when changed
         (send model select! changed)
         (send changes-canvas popup-menu (menu-for changed) x y)))
+
+    (define/public (branch-menu)
+      (define repository (send model get-repository))
+      (define current (branch-name (repository-branch repository)))
+      (define menu (new popup-menu%))
+      (for ([name (in-list (repository-branches repository))])
+        (define item
+          (new checkable-menu-item% [parent menu] [label (string-replace name "&" "&&")]
+               [callback (λ (_item _event) (unless (equal? name current) (send model switch-branch! name)))]))
+        (send item check (equal? name current)))
+      (unless (null? (repository-branches repository))
+        (new separator-menu-item% [parent menu]))
+      (new menu-item% [parent menu] [label "New Branch…"]
+           [callback (λ (_item _event)
+                       (define name (choose-name (get-top-level-window)))
+                       (when name (send model create-branch! name)))])
+      menu)
+    (define (show-branches!)
+      (send changes-canvas popup-menu (branch-menu) 4 (send changes-canvas get-height)))
 
     (define/public (press-key! receiver event)
       (define in-message? (eq? receiver message-canvas))
@@ -134,7 +157,8 @@
        (define model (new model% [post (λ (act) (queue-callback act))] [on-change void]))
        (define panel
          (new changes-panel% [parent (new frame% [label ""])] [model model] [page-shown? (λ () #t)]
-              [open-file (λ (path) (set! opened (cons path opened)))] [leave! (λ () (set! left (add1 left)))]))
+              [open-file (λ (path) (set! opened (cons path opened)))] [leave! (λ () (set! left (add1 left)))]
+              [choose-name (λ (_parent) "new")]))
        (send panel open!)
        (settle! model)
        (use panel model (send panel get-message))
@@ -211,6 +235,31 @@
         (send message insert " and more")
         (settle! model)
         (check-equal? (send message get-text) "first and more"))))
+
+  (define (choose! panel label)
+    (define item
+      (findf (λ (item) (and (is-a? item labelled-menu-item<%>) (equal? (send item get-label) label)))
+             (send (send panel branch-menu) get-items)))
+    (send item command (new control-event% [event-type 'menu])))
+  (define (menu-branches panel)
+    (for/list ([item (send (send panel branch-menu) get-items)] #:when (is-a? item checkable-menu-item%))
+      (cons (send item get-label) (send item is-checked?))))
+
+  (test-case "the menu of the branch creates one, switches to it, and marks the current one"
+    (call-with-panel '()
+      (λ (panel model _message)
+        (git "commit" "--allow-empty" "-m" "first")
+        (git "branch" "-m" "old&odd")
+        (send model refresh!)
+        (settle! model)
+        (check-equal? (menu-branches panel) '(("old&&odd" . #t)))
+        (choose! panel "New Branch…")
+        (settle! model)
+        (check-equal? (git "branch" "--show-current") "new\n")
+        (check-equal? (sort (menu-branches panel) string<? #:key car) '(("new" . #t) ("old&&odd" . #f)))
+        (choose! panel "old&&odd")
+        (settle! model)
+        (check-equal? (git "branch" "--show-current") "old&odd\n"))))
 
   (test-case "resting on the commit button tells what it does and its shortcut"
     (call-with-panel '("a")

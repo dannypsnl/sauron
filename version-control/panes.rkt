@@ -15,7 +15,7 @@
 
 (define changes-pane%
   (class pane%
-    (init-field model [page-shown? (λ () #t)])
+    (init-field model [page-shown? (λ () #t)] [choose-branch! void])
     (inherit-field redraw type width height hovered pressed scroll shown-scroll)
     (inherit scroll-to!)
     (super-new)
@@ -60,6 +60,7 @@
         [(or 'outgoing 'incoming) (send model show-commits! value)]
         ['failure (send model show-failure!)]
         ['initialize (send model initialize!)]
+        ['branch (choose-branch!)]
         [_ (void)]))
 
     (define/public (change-at x y)

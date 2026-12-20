@@ -5,7 +5,7 @@
          (struct-out action))
 
 (require framework/preferences
-         "repository.rkt"
+         (rename-in "repository.rkt" [switch-branch! switch-to!] [create-branch! create-and-switch-to!])
          "parse-git.rkt"
          "diff.rkt"
          "dialog.rkt")
@@ -208,6 +208,11 @@
       (change-index! (if staged? "Unstage failed" "Stage failed")
                      (λ (root) ((if staged? unstage-all! stage-all!) root listed)))
       (expect-staged! (if staged? 'none 'all) in-bulk?))
+
+    (define/public (switch-branch! name)
+      (change-index! "Switch failed" (λ (root) (switch-to! root name))))
+    (define/public (create-branch! name)
+      (change-index! "New branch failed" (λ (root) (create-and-switch-to! root name))))
 
     (define/private (expect-staged! staged affected?)
       (set! current
@@ -594,6 +599,56 @@
         (check-equal? (title model) "Commit failed")
         (send model toggle! (second (send model changes)))
         (check-equal? (title model) "a"))))
+
+  (define (current-branch model) (branch-name (repository-branch (send model get-repository))))
+  (define (branches model) (repository-branches (send model get-repository)))
+
+  (test-case "switching changes the branch and its files, also to one that only the remote has"
+    (call-with-clone
+     (λ ()
+       (parameterize ([current-directory (build-path 'up "colleague")])
+         (git "switch" "-c" "theirs")
+         (commit-file "their-file")
+         (git "push" "origin" "theirs"))
+       (git "fetch")
+       (define model (open-model))
+       (check-equal? (sort (branches model) string<?) '("main" "theirs"))
+       (send model switch-branch! "theirs")
+       (settle! model)
+       (check-equal? (current-branch model) "theirs")
+       (check-true (file-exists? "their-file"))
+       (send model switch-branch! "main")
+       (settle! model)
+       (check-equal? (current-branch model) "main")
+       (check-false (file-exists? "their-file")))))
+
+  (test-case "a new branch starts here and keeps the changes"
+    (call-with-files '("a")
+      (λ ()
+        (define model (open-model))
+        (git "commit" "--allow-empty" "-m" "first")
+        (send model create-branch! "feature/one")
+        (settle! model)
+        (check-equal? (current-branch model) "feature/one")
+        (check-equal? (names model) '("a")))))
+
+  (test-case "git's reason is shown when a branch cannot be switched to or created, and nothing is lost"
+    (call-with-clone
+     (λ ()
+       (git "switch" "-c" "other")
+       (display-to-file "other" "first" #:exists 'truncate)
+       (git "commit" "-am" "change first")
+       (git "switch" "main")
+       (display-to-file "mine" "first" #:exists 'truncate)
+       (define model (open-model))
+       (send model switch-branch! "other")
+       (settle! model)
+       (check-equal? (title model) "Switch failed")
+       (check-regexp-match #rx"would be overwritten" (string-join (texts model)))
+       (check-equal? (list (current-branch model) (file->string "first")) '("main" "mine"))
+       (send model create-branch! "not a name")
+       (settle! model)
+       (check-equal? (title model) "New branch failed"))))
 
   (define (offered model) (page-action (send model current-page)))
   (define (remote-subjects branch)

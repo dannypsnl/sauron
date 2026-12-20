@@ -21,6 +21,7 @@
 (define footer-height 44)
 (define checkbox-size 14)
 (define branch-icon-size 15)
+(define arrow-room 14)
 (define name-left (+ margin checkbox-size 10))
 (define letter-room 34)
 
@@ -75,16 +76,23 @@
       [#f '()]))
   (define button-left (if (null? button-items) (- width margin) (- (fill-x (first button-items)) 6)))
   (define name-left (+ margin branch-icon-size 6))
-  (define room (max 0 (- button-left name-left 4)))
+  (define room (max 0 (- button-left name-left 4 arrow-room)))
   (define failure (match status [(cons 'failed text) text] [_ #f]))
   (define name (shorten type 'bold (branch-name branch) (if failure (/ room 2) room) 'end))
+  (define name-right (+ name-left ((type-measure type) 'bold name)))
   (append
    (list (fill 0 top width header-height 0 'header)
-         (separator top width)
+         (separator top width))
+   (if (eq? hovered 'branch)
+       (list (fill 4 (+ top 5) (+ (- name-right 4) arrow-room) (- header-height 10) 4 'hovered))
+       '())
+   (list (tipped 0 top (+ name-right arrow-room) header-height (tip "Switch to another branch, or create one" #f))
+         (target 0 top (+ name-right arrow-room) header-height 'branch)
          (icon margin middle branch-icon-size 'git)
-         (words name-left middle name 'bold 'text))
+         (words name-left middle name 'bold 'text)
+         (words (+ name-right 3) middle "▾" 'ui 'dim))
    (if failure
-       (failure-items type failure (+ name-left ((type-measure type) 'bold name) 8) button-left middle)
+       (failure-items type failure (+ name-right arrow-room) button-left middle)
        '())
    button-items))
 
@@ -101,7 +109,7 @@
        (list 'outgoing "Publish" 'outlined "Show the commits, and create the branch on the remote")]
     [_ #:when (pair? (branch-outgoing branch))
        (list 'outgoing (format "Push ~a" (count-of (branch-outgoing branch))) 'outlined "Show the commits to push")]
-    [(cons 'told text) (list 'incoming (string-append "✓ " text) 'outlined "Look for new commits on the remote")]
+    [(cons 'told text) (list 'incoming text 'outlined "Look for new commits on the remote")]
     [_ (list 'incoming "Fetch" 'outlined "Look for new commits on the remote")]))
 
 (define (failure-items type failure left right middle)
@@ -190,7 +198,8 @@
 
   (define (buttons #:branch [branch tracked] #:status [status #f])
     (define items (view #:branch branch #:status status))
-    (for/list ([item (in-list items)] #:when (and (tipped? item) (> (tipped-y item) branch-top)))
+    (for/list ([item (in-list items)]
+               #:when (and (tipped? item) (> (tipped-y item) branch-top) (positive? (tipped-x item))))
       (define label
         (for/first ([inner (in-list items)]
                     #:when (and (words? inner) (<= (tipped-x item) (words-x inner) (+ (tipped-x item) (tipped-width item)))
@@ -215,7 +224,7 @@
 
   (test-case "the button tells what is going on and how it ended, only then it can be clicked again"
     (check-equal? (buttons #:branch (with) #:status '(working . "Fetching…")) '(("Fetching…" . #f)))
-    (check-equal? (buttons #:branch (with) #:status '(told . "Up to date")) '(("✓ Up to date" . incoming))))
+    (check-equal? (buttons #:branch (with) #:status '(told . "Up to date")) '(("Up to date" . incoming))))
 
   (test-case "a failure is told next to the branch, the button stays"
     (check-equal? (buttons #:status '(failed . "Push failed")) '(("Push failed" . failure) ("Push 1" . outgoing)))))
