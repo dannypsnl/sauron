@@ -51,7 +51,10 @@
           'bold (choice normal-control-font "Sans" #:weight 'semi-bold)
           'letter (choice normal-control-font "Sans" #:smaller 1 #:weight 'semi-bold)
           'small (choice normal-control-font "Sans" #:smaller 2)
-          'code (choice code-font "Monospace")))
+          'code (choice code-font "Monospace")
+          'code-bold (choice code-font "Monospace" #:weight 'bold)))
+
+(define most-mixed-paints 1024)
 
 (define painter%
   (class object%
@@ -63,6 +66,20 @@
     (define paints
       (for/hasheq ([(name color) (in-hash colors)])
         (values name (sk:make-paint #:color color))))
+    (define mixed-paints (make-hash))
+    (define/private (paint-of color)
+      (cond
+        [(symbol? color) (hash-ref paints color)]
+        [(hash-ref mixed-paints color #f)]
+        [else
+         (when (>= (hash-count mixed-paints) most-mixed-paints)
+           (forget-mixed-paints!))
+         (define paint (sk:make-paint #:color (sk:rgba (first color) (second color) (third color) 255)))
+         (hash-set! mixed-paints color paint)
+         paint]))
+    (define/private (forget-mixed-paints!)
+      (for-each sk:skia-close! (hash-values mixed-paints))
+      (hash-clear! mixed-paints))
     (define (make-stroke name width)
       (sk:make-paint #:color (hash-ref colors name) #:style 'stroke #:stroke-width width #:cap 'round))
     (define outline (make-stroke 'faint 1.2))
@@ -78,11 +95,11 @@
       (for ([item (in-list items)])
         (match item
           [(fill x y width height 0 color)
-           (sk:draw-rect! canvas x y width height (hash-ref paints color))]
+           (sk:draw-rect! canvas x y width height (paint-of color))]
           [(fill x y width height radius color)
-           (sk:draw-rounded-rect! canvas x y width height radius radius (hash-ref paints color))]
+           (sk:draw-rounded-rect! canvas x y width height radius radius (paint-of color))]
           [(words x middle text font color)
-           (send writer write! canvas font text x middle (hash-ref paints color))]
+           (send writer write! canvas font text x middle (paint-of color))]
           [(checkbox x middle size staged) (paint-checkbox canvas x (- middle (/ size 2)) size staged)]
           [(lit-icon x middle size kind) (send icons draw! canvas kind x (- middle (/ size 2)) size #:line lit)]
           [(icon x middle size kind) (send icons draw! canvas kind x (- middle (/ size 2)) size)]
@@ -111,6 +128,7 @@
     (define/public (close!)
       (send writer close!)
       (send icons close!)
+      (forget-mixed-paints!)
       (for-each sk:skia-close! (list* outline mark lit (hash-values paints))))))
 
 (module+ test
@@ -142,6 +160,13 @@
       (send painter close!)))
   (define (pixel pixels x y)
     (bytes->list (subbytes pixels (* 4 (+ x (* y 400))) (+ 3 (* 4 (+ x (* y 400)))))))
+
+  (test-case "a color can be named by the scheme or mixed freely, however many there are"
+    (define colors (for/list ([i 1500]) (list (quotient i 256) (modulo i 256) 9)))
+    (define pixels
+      (paint (for/list ([color colors] [i (in-naturals)]) (fill (modulo i 400) (* 20 (quotient i 400)) 1 20 0 color))))
+    (for ([i '(0 399 1499)])
+      (check-equal? (pixel pixels (modulo i 400) (+ 10 (* 20 (quotient i 400)))) (list-ref colors i))))
 
   (define changes
     (for/list ([kind '(added modified deleted renamed conflict)] [staged '(all part none all none)])
