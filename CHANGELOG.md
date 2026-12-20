@@ -25,6 +25,14 @@
   renamed, copied and conflicted files are listed
 - git commands with a lot of output no longer freeze DrRacket
 - the project chosen with c+m is still the current project after a restart
+- c+m opens the new project window, to switch, open and create projects; pressing it again closes it
+  - type to filter by name or folder, enter opens; the previous project is selected, so c+m and enter go back to it
+  - c+backspace removes a project from the list, its folder is kept; a project whose folder is missing is marked
+  - c+o opens a folder, c+n creates a project from a template: it is cloned in the background,
+    a failure shows git's reason and leaves nothing behind, the template's git history is not kept
+  - projects are renamed in files-viewer's workspace manager
+- starting DrRacket no longer downloads the list of project templates
+- dependency: `raco-new`, `raco-invoke` and `curly-fn-lib` are no longer needed
 - c+b on a definition opens the references window: references grouped by file, each with its line,
   next to a preview; up and down preview, enter or a double click jumps and leaves the window open, escape closes it
   - the window is reused for the next name, it remembers its position, size and divider

@@ -8,7 +8,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+e} run whole file and show result in REPL panel}
  @item{@litchar{c+enter} run selection, wrapper, next, or previous expression in REPL}
  ;;; project management
- @item{@litchar{c+m} open project manager, its projects are the workspaces of the files viewer}
+ @item{@litchar{c+m} open the project window to switch, open, or create projects}
  @item{@litchar{c+y} show/hide files viewer (Linux, MacOS only)}
  @item{@litchar{c+s+y} show/hide files viewer (Windows only)}
  ;;; version control
@@ -88,14 +88,21 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
 
 @section{Project Management}
 
-@subsection{Manager}
+@subsection{Project window}
+
+@litchar{c+m} opens a list of your projects, the last used ones first; @litchar{c+m} or @litchar{esc} closes it. The previous project is already selected, so @litchar{c+m} @litchar{enter} goes back to it.
 
 @itemlist[
- @item{add project(existed)}
- @item{create project(new one)}
- @item{remove project}
- @item{open project}
+ @item{type to filter by name or folder}
+ @item{@litchar{up} and @litchar{down} select, @litchar{enter} or a click opens}
+ @item{@litchar{c+backspace} removes the selected project from the list, its folder is kept}
+ @item{@litchar{c+o} opens a folder and adds it to the list}
+ @item{@litchar{c+n} creates a project}
  ]
+
+A new project needs a name, a location, and a template from @hyperlink["https://github.com/racket-templates/racket-templates"]{racket-templates}. @litchar{tab} moves between the name and the location, @litchar{up} and @litchar{down} select a template, @litchar{c+enter} or @litchar{enter} creates the project and opens it. @litchar{esc} goes back to the list, and stops a creation that is still running. Creating needs @exec{git}.
+
+The projects are the workspaces of the files viewer, use its @bold{Workspace manager} to rename them.
 
 @subsection{Viewer}
 
