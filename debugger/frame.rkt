@@ -29,7 +29,7 @@
 
 (define (with-panel frame% in-module-language?)
   (class frame%
-    (inherit get-show-menu)
+    (inherit get-show-menu get-current-tab)
     (define area #f)
     (define editors #f)
     (define panel #f)
@@ -65,6 +65,10 @@
     (define/override (show-debug)
       (unless (shown?) (show-debugger!)))
     (define/override (register-vars _mark) (void))
+    (define/override (execute-callback)
+      (super execute-callback)
+      (when (send (get-current-tab) debug?)
+        (send (send panel get-model) go-to-first-expression!)))
 
     (define/override (show on?)
       (super show on?)
@@ -83,15 +87,18 @@
   (isolate-preferences!)
 
   (define own-view-shown? #f)
+  (define running? #f)
   (define tab
     (new (class object%
            (super-new)
            (define/public (debug?) #t)
            (define/public (get-break-status) #f)
            (define/public (get-stack-frames) #f)
-           (define/public (is-running?) #f)
+           (define/public (is-running?) running?)
+           (define/public (get-ints) interactions)
            (define/public (get-breakpoints) (make-hash))
            (define/public (get-defs) definitions))))
+  (define interactions (new (class object% (super-new) (define/public (evaluation-thread-dead?) #f))))
   (define definitions (new text%))
   (define plain-frame%
     (class frame%
@@ -107,6 +114,7 @@
       (define/public (show-debug) (set! own-view-shown? #t))
       (define/public (hide-debug) (set! own-view-shown? #f))
       (define/public (register-vars _mark) (void))
+      (define/public (execute-callback) (set! running? #t))
       (get-definitions/interactions-panel-parent)))
   (define (call-with-frame use)
     (define frame (new ((debugger-frame-mixin (λ (_) #t)) plain-frame%)))
@@ -132,6 +140,17 @@
        (choose!)
        (check-false (send panel is-shown?))
        (check-false own-view-shown?))))
+
+  (test-case "a program started by DrRacket's Debug button also goes on to its first expression"
+    (call-with-frame
+     (λ (frame panel _choose!)
+       (define model (send panel get-model))
+       (send model refresh!)
+       (check-false (send model going-to-first-expression?))
+       (send frame execute-callback)
+       (send model refresh!)
+       (check-true (send model going-to-first-expression?))
+       (set! running? #f))))
 
   (test-case "a hidden panel stays hidden when DrRacket brings its window to the front"
     (call-with-frame

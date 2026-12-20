@@ -89,11 +89,12 @@
 
     (define/public (description-of shown) (hash-ref descriptions shown "…"))
 
+    (define/public (go-to-first-expression!) (set! starting? #t))
     (define/public (act! action)
       (when (send session can? action)
-        (when (eq? action 'start)
-          (set! starting? #t))
         (send session act! action)
+        (when (eq? action 'start)
+          (go-to-first-expression!))
         (refresh!)))
     (define/public (add-breakpoint!)
       (send session add-breakpoint!)
