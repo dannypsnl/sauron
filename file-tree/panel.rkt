@@ -10,6 +10,7 @@
          "../drawing/field.rkt"
          "../drawing/mixin.rkt"
          "../drawing/shortcut.rkt"
+         (only-in "../overlay.rkt" plain-character?)
          "../path/renamer.rkt"
          "../version-control/dialog.rkt")
 
@@ -27,7 +28,7 @@
   (class (drawing-mixin vertical-panel%)
     (init-field open-file switch-project! leave! get-editors)
     (super-new)
-    (inherit open-drawing! add-canvas! redraw! close-canvases! get-top-level-window)
+    (inherit open-drawing! add-canvas! redraw! focus-on! close-canvases! get-top-level-window)
 
     (define canvas #f)
     (define content (new vertical-panel% [parent this]))
@@ -44,7 +45,7 @@
            [on-change (λ () (tree-changed!))]))
     (define pane
       (new tree-pane% [model tree] [switch-project! switch-project!] [redraw (λ () (redraw! canvas))]
-           [before-press! (λ () (begin0 (not asked) (stop-naming!) (send search-canvas focus)))]))
+           [before-press! (λ () (begin0 (not asked) (stop-naming!)))]))
     (define asked #f)
     (define name-field
       (new field-editor% [placeholder "Name"]
@@ -63,7 +64,7 @@
     (define/override (get-content) content)
     (define/override (add-canvases!)
       (set! canvas
-            (add-canvas! tree-area pane #:takes-focus? #f
+            (add-canvas! tree-area pane
                          #:on-double-click (λ (x y) (open-at! x y))
                          #:on-right-click (λ (x y) (show-menu! x y)))))
 
@@ -101,7 +102,7 @@
       (unless (or (string=? name "") (name-trouble))
         (define finish! (naming-finish! asked))
         (stop-naming!)
-        (send search-canvas focus)
+        (focus-on! canvas)
         (finish! name)))
     (define/public (stop-naming!)
       (when asked
@@ -228,21 +229,26 @@
     (define/override (on-subwindow-char receiver event)
       (define (press action) (action) (send pane show-selected!) #t)
       (define nothing-typed? (not (send tree searching?)))
+      (define in-tree? (eq? receiver canvas))
       (define key
         (and (not (or (send event get-meta-down) (send event get-control-down) (send event get-alt-down)))
              (send event get-key-code)))
       (cond
         [(and asked (pressed? open-key event)) (accept-name!) #t]
-        [(and asked (pressed? leave-key event)) (stop-naming!) (send search-canvas focus) #t]
+        [(and asked (pressed? leave-key event)) (stop-naming!) (focus-on! canvas) #t]
         [asked (super on-subwindow-char receiver event)]
         [(pressed? open-key event) (press open-selected!)]
         [(pressed? leave-key event) (if nothing-typed? (leave!) (send search fill! "")) #t]
         [(pressed? rename-key event) (press (λ () (change-selected! rename!)))]
-        [(and (pressed? delete-key event) (string=? (send search get-text) "")) (press (λ () (change-selected! delete!)))]
+        [(and (pressed? delete-key event) (or in-tree? (string=? (send search get-text) ""))) (press (λ () (change-selected! delete!)))]
         [(eq? key 'up) (press (λ () (send tree move! -1)))]
         [(eq? key 'down) (press (λ () (send tree move! 1)))]
         [(and nothing-typed? (eq? key 'right)) (press (λ () (send tree step-in!)))]
         [(and nothing-typed? (eq? key 'left)) (press (λ () (send tree step-out!)))]
+        [(and in-tree? (plain-character? event))
+         (send search-canvas focus)
+         (send search on-char event)
+         #t]
         [else (super on-subwindow-char receiver event)]))))
 
 (define tree-area%
@@ -433,6 +439,20 @@
        (send pane release! 50 200)
        (check-equal? (shown panel) '("main.rkt")))
      "main.rkt"))
+
+  (test-case "in the tree, typing goes to the search, backspace deletes the selected file also while searching"
+    (call-with-panel
+     (λ (panel _project _events)
+       (define canvas (first (send (last (send (first (send panel get-children)) get-children)) get-children)))
+       (define asked 0)
+       (define (press-in-tree! key) (send panel on-subwindow-char canvas (new key-event% [key-code key])))
+       (press-in-tree! #\b)
+       (check-equal? (send (send panel get-search) get-text) "b")
+       (check-true (eventually? (λ () (equal? (shown panel) '("b.rkt")))))
+       (parameterize ([current-message-box (λ _ (set! asked (add1 asked)) 2)])
+         (press-in-tree! #\backspace))
+       (check-equal? (list asked (send (send panel get-search) get-text)) '(1 "b")))
+     "a.rkt" "b.rkt"))
 
   (test-case "backspace deletes the selected file, not while a search is typed"
     (call-with-panel
