@@ -29,7 +29,7 @@
 
 (define (with-panel frame% in-module-language?)
   (class frame%
-    (inherit get-current-tab get-show-menu)
+    (inherit get-show-menu)
     (define area #f)
     (define editors #f)
     (define panel #f)
@@ -60,20 +60,11 @@
       (preferences:set shown-key #f)
       (send panel rest!)
       (send area change-children (λ (_) (list editors)))
-      (send item check #f)
-      (when (send (get-current-tab) debug?)
-        (send this show-debug)
-        (show-selected-call!)))
+      (send item check #f))
 
-    (define (show-selected-call!)
-      (define tab (get-current-tab))
-      (when (pair? (send tab get-stack-frames))
-        (send this register-stack-frames (send tab get-stack-frames) #f)
-        (send this register-vars (list-ref (send tab get-stack-frames) (send tab get-frame-num)))))
     (define/override (show-debug)
-      (unless (shown?) (super show-debug)))
-    (define/override (register-vars mark)
-      (unless (shown?) (super register-vars mark)))
+      (unless (shown?) (show-debugger!)))
+    (define/override (register-vars _mark) (void))
 
     (define/override (show on?)
       (super show on?)
@@ -127,17 +118,20 @@
                     (send frame on-close)
                     (send frame show #f))))
 
-  (test-case "View | Debugger opens and hides the panel, DrRacket's own view takes its place"
+  (test-case "View | Debugger opens and hides the panel, so does DrRacket's Debug button, instead of its own view"
     (call-with-frame
      (λ (frame panel choose!)
        (check-false (send panel is-shown?))
        (choose!)
        (check-true (send panel is-shown?))
+       (choose!)
+       (check-false (send panel is-shown?))
        (send frame show-debug)
+       (check-true (send panel is-shown?))
        (check-false own-view-shown?)
        (choose!)
        (check-false (send panel is-shown?))
-       (check-true own-view-shown?))))
+       (check-false own-view-shown?))))
 
   (test-case "a hidden panel stays hidden when DrRacket brings its window to the front"
     (call-with-frame
