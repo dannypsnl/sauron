@@ -24,7 +24,7 @@
       'current-project
       (λ (_ proj)
         (when (path-string? proj)
-          ; the preference can hold a string, e.g. set by files-viewer integration
+          ; the preference can hold a string, e.g. set by the project window
           (define new-proj-dir (simplify-path (path->complete-path proj)))
           (unless (equal? new-proj-dir cache-project-dir)
             ; stop project watcher if existed

@@ -4,7 +4,7 @@
          update
          forget
          await-record
-         require-location?
+         requires-to
          get-doc
          get-def
          references-to
@@ -140,9 +140,6 @@
     [#f (locked (demand!/locked path)) #f]
     [rec (select rec)]))
 
-(define (require-location? path require)
-  (define rec (await-record path))
-  (and rec (hash-ref (record-requires rec) require #f)))
 (define (get-doc path pos)
   (lookup path (λ (rec) (interval-map-ref (record-doc rec) pos #f))))
 (define (get-def path pos)
@@ -161,6 +158,15 @@
                      (bytes->string/utf-8 (record-text rec))
                      (for/list ([reference (in-set references)]) (rest reference)))))
 
+(define (requires-to wanted?)
+  (for*/list ([(file rec) (in-hash (unbox store))]
+              [spans (in-value (for*/list ([(required locations) (in-hash (record-requires rec))]
+                                           #:when (wanted? required)
+                                           [location (in-set locations)])
+                                 (append location (list required))))]
+              #:unless (null? spans))
+    (file-requires file (bytes->string/utf-8 (record-text rec)) (sort spans < #:key first))))
+
 (module+ test
   (require rackunit
            racket/runtime-path)
@@ -178,11 +184,13 @@
   (check-true (string-contains? (get-doc collector-path (+ (position-of "(define (collect-from") 3))
                                 "reference/define.html"))
   (define record-require-start (position-of "\"record.rkt\""))
-  (check-equal? (require-location? collector-path (normalize-path file-record))
-                (list record-require-start
-                      (+ record-require-start (string-length "\"record.rkt\""))))
-
   (define record-path (normalize-path file-record))
+  (check-equal? (requires-to (λ (required) (equal? required record-path)))
+                (list (file-requires collector-path source
+                                     (list (list record-require-start
+                                                 (+ record-require-start (string-length "\"record.rkt\""))
+                                                 record-path)))))
+
   (define in-collector (findf (λ (f) (equal? (file-references-path f) collector-path))
                               (references-to record-path 'make-record)))
   (check-equal? (file-references-text in-collector) source)

@@ -1,9 +1,9 @@
 #lang racket/base
-;;; The list of known projects, shared with files-viewer: it is files-viewer's workspaces,
-;;; stored in the preference `'files-viewer:workspaces` as a list of `(list name path-string)`.
+;;; The list of known projects, stored in the preference `'files-viewer:workspaces` as a list of `(list name path-string)`.
 (provide get-workspaces
          add-workspace!
          remove-workspace!
+         rename-workspace!
          workspace-index
          folder-key)
 (require racket/list
@@ -13,7 +13,6 @@
 (define key 'files-viewer:workspaces)
 
 (define (ensure-default!)
-  ; files-viewer sets the default in its phase1, but the manager can also run standalone
   (unless (preferences:default-set? key)
     (preferences:set-default key '() list?)))
 
@@ -47,9 +46,21 @@
   (define d (folder-key dir))
   (preferences:set key (filter-not (λ (w) (equal? (folder-key (second w)) d)) (get-workspaces))))
 
+(define (rename-workspace! dir name)
+  (define d (folder-key dir))
+  (preferences:set key (for/list ([w (in-list (get-workspaces))])
+                         (if (equal? (folder-key (second w)) d) (list name (second w)) w))))
+
 (module+ test
   (require rackunit
            "test-support.rkt")
+
+  (test-case "a project is renamed by its folder"
+    (call-with-test-preferences
+     #:workspaces '(("app" "/work/app") ("app" "/play/app/"))
+     (λ ()
+       (rename-workspace! "/play/app" "game")
+       (check-equal? (get-workspaces) '(("app" "/work/app") ("game" "/play/app/"))))))
 
   (test-case "a project is removed by its folder, whatever else changed"
     (call-with-test-preferences

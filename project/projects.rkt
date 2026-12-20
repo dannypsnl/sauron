@@ -2,12 +2,15 @@
 (provide (struct-out project)
          known-projects
          current-project?
+         project-title
          add-project!
          remove-project!
+         rename-project!
          track-recent-projects!)
 (require racket/list
          framework/preferences
-         "workspaces.rkt")
+         "workspaces.rkt"
+         "../path/util.rkt")
 
 (struct project (name path missing?) #:transparent)
 
@@ -35,6 +38,12 @@
 (define (current-project? p)
   (equal? (folder-key (project-path p)) (folder-key (preferences:get 'current-project))))
 
+(define (project-title path)
+  (define index (workspace-index path))
+  (if index
+      (first (list-ref (get-workspaces) index))
+      (basename (simplify-path (path->complete-path path)))))
+
 (define (previous-before-current projects)
   (define-values (current others) (partition current-project? projects))
   (if (empty? others)
@@ -47,6 +56,9 @@
 (define (remove-project! path)
   (remove-workspace! path)
   (preferences:set recent-key (filter workspace-index (recent-folders))))
+
+(define (rename-project! path name)
+  (rename-workspace! path name))
 
 (define (track-recent-projects!)
   (define (remember! path)

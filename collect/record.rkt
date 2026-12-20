@@ -1,7 +1,8 @@
 #lang racket/base
 (provide make-record
          (struct-out record)
-         (struct-out file-references))
+         (struct-out file-references)
+         (struct-out file-requires))
 (require data/interval-map)
 
 (define (make-record #:doc [doc (make-interval-map)]
@@ -24,3 +25,4 @@
   #:transparent)
 
 (struct file-references (path text spans) #:transparent)
+(struct file-requires (path text spans) #:transparent)
