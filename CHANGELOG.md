@@ -68,8 +68,15 @@
     with a regular expression, `\1` and the like put in the parts of the match
   - a button limits searching and replacing to the lines that were selected, they are marked
   - DrRacket's menu items and keys to find and replace work with it, c+s+h shows the second field instead of c+s+r
-- the button with a prompt, at the right end of the tabs, opens your terminal program in the folder of the project:
-  the first click asks which one, a right click chooses another; "Other…" takes any command
+- the button with a prompt, at the right end of the tabs, shows a terminal below the code: your login shell in the folder
+  of the project
+  - full-screen programs like vim, less and top, 256 and true colors, Chinese and other wide characters
+  - the wheel scrolls back through 10000 lines; dragging selects, a double click selects a word,
+    c+c copies and c+v pastes (c+s+c and c+s+v on Linux)
+  - the same button hides it and keeps the shell; another project starts a new shell in its folder;
+    closing the window ends the shell and the programs started in it
+  - a right click on the button opens the folder in a terminal program outside DrRacket instead, "Other…" takes any command;
+    on Windows that is the only way
 - the current project is analyzed when DrRacket starts, instead of only after switching to another project,
   references no longer say that files are not analyzed
 - definitions made by macros in other files are no longer taken for definitions of the file that uses them

@@ -15,7 +15,7 @@
          "../search/frame.rkt"
          "../side-panel/menu.rkt"
          "../side-panel/panel.rkt"
-         "../terminal/button.rkt"
+         "../terminal/frame.rkt"
          "../terminal/open.rkt"
          "../log.rkt")
 
@@ -64,6 +64,7 @@
       (super-new)
       (unbind-cmd+k! (send this get-menu-bar))
 
+      (define/public (focus-code!) (focus-editor!))
       (define/private (focus-editor!)
         (send (get-definitions-canvas) focus))
       (define/override (change-to-tab tab)
@@ -151,8 +152,7 @@
          (λ (direction) (in-side-panel! (λ () (send side-panel show-changes! direction)))))
         (add-history-items! (send this get-show-menu))
 
-        (new terminal-button% [parent (send tab-row get-end)])
-        (add-terminal-items! (send this get-show-menu) this)
+        (send this add-terminal-button! (send tab-row get-end))
         (send this add-search-bar! tab-row
               #:get-code (λ () (send (get-definitions-canvas) get-editor))
               #:show-code! (λ () (send side-panel show-code!)))
@@ -164,4 +164,4 @@
                 [tab (in-list (send frame get-tabs))])
       (send tab get-defs)))
 
-  (drracket:get/extend:extend-unit-frame (compose1 with-search-bar drracket-frame-mixin)))
+  (drracket:get/extend:extend-unit-frame (compose1 terminal-frame-mixin with-search-bar drracket-frame-mixin)))
