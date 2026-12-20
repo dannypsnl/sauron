@@ -262,15 +262,9 @@
 
 (define name-canvas%
   (class field-canvas%
-    (init-field on-blur)
     (super-new)
-    (inherit horizontal-inset has-focus? get-top-level-window)
-    (horizontal-inset 4)
-    (define/override (on-focus on?)
-      (super on-focus on?)
-      (unless on?
-        (queue-callback
-         (λ () (unless (memq (send (get-top-level-window) get-focus-window) (list #f this)) (on-blur))))))))
+    (inherit horizontal-inset)
+    (horizontal-inset 4)))
 
 (define (create-file! path)
   (call-with-output-file path

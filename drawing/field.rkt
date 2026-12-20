@@ -54,15 +54,18 @@
 (define field-canvas%
   (class themed-editor-canvas%
     (init field-height)
-    (init-field [boxed? #f])
-    (inherit get-dc get-client-size has-focus? refresh)
+    (init-field [boxed? #f] [on-blur void])
+    (inherit get-dc get-client-size get-top-level-window has-focus? refresh)
     (super-new [style '(no-border hide-hscroll no-vscroll)]
                [horizontal-inset (if boxed? boxed-text-left box-margin)]
                [vertical-inset (quotient (- field-height (line-height)) 2)])
 
     (define/override (on-focus on?)
       (super on-focus on?)
-      (when boxed? (refresh)))
+      (when boxed? (refresh))
+      (unless on?
+        (queue-callback
+         (λ () (unless (memq (send (get-top-level-window) get-focus-window) (list #f this)) (on-blur))))))
 
     (define/override (on-paint)
       (super on-paint)
@@ -88,4 +91,21 @@
     (send field set-admin (new test-screen%))
     (send field fill! "~/")
     (send field insert-line! "two\nlines\r\n" 2)
-    (check-equal? (send field get-text) "~/two lines")))
+    (check-equal? (send field get-text) "~/two lines"))
+
+  (test-case "a field is told when another part of the window is used, not when another window is"
+    (define focused #f)
+    (define blurs 0)
+    (define frame (new (class frame% (super-new [label ""]) (define/override (get-focus-window) focused))))
+    (define canvas
+      (new field-canvas% [parent frame] [editor (new field-editor% [placeholder ""] [on-edit void])] [field-height 30]
+           [on-blur (λ () (set! blurs (add1 blurs)))]))
+    (define (leave-for! window)
+      (set! focused window)
+      (send canvas on-focus #f)
+      (let handle-events () (when (yield) (handle-events))))
+    (leave-for! #f)
+    (leave-for! canvas)
+    (check-equal? blurs 0)
+    (leave-for! (new canvas% [parent frame]))
+    (check-equal? blurs 1)))

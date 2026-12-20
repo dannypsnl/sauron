@@ -46,6 +46,7 @@
       (new field-editor% [placeholder "Name of new branch"] [on-edit void]))
     (define branch-field-canvas
       (new field-canvas% [parent content] [editor branch-field] [field-height field-height] [boxed? #t]
+           [on-blur (λ () (stop-naming!))]
            [min-height field-height] [stretchable-height #f]))
     (define/public (get-branch-field) branch-field)
     (define message-canvas
@@ -109,13 +110,17 @@
         (send item check (equal? name current)))
       (unless (null? (repository-branches repository))
         (new separator-menu-item% [parent menu]))
-      (new menu-item% [parent menu] [label "New Branch…"] [callback (λ (_item _event) (ask-name! #t))])
+      (new menu-item% [parent menu] [label "New Branch…"] [callback (λ (_item _event) (ask-name!))])
       menu)
-    (define (ask-name! on?)
-      (set! naming? on?)
+    (define (ask-name!)
+      (set! naming? #t)
       (send branch-field fill! "")
       (arrange!)
-      (if on? (send branch-field-canvas focus) (focus-list!)))
+      (send branch-field-canvas focus))
+    (define/public (stop-naming!)
+      (when naming?
+        (set! naming? #f)
+        (arrange!)))
     (define (arrange!)
       (send content change-children
             (λ (_)
@@ -142,13 +147,14 @@
         [else #f]))
     (define (press-in-branch-field! event)
       (case (send event get-key-code)
-        [(escape) (ask-name! #f) #t]
+        [(escape) (stop-naming!) (focus-list!) #t]
         [(#\return numpad-enter) (create-branch!) #t]
         [else #f]))
     (define (create-branch!)
       (define name (string-normalize-spaces (send branch-field get-line) #px"\\s+" "-"))
       (when (non-empty-string? name)
-        (ask-name! #f)
+        (stop-naming!)
+        (focus-list!)
         (send model create-branch! name)))
     (define/override (on-subwindow-char receiver event)
       (send (get-tips) dismiss!)
@@ -296,7 +302,7 @@
         (settle! model)
         (check-equal? (current-branch) "old&odd"))))
 
-  (test-case "the changes stay while a branch is named, escape creates nothing"
+  (test-case "the changes stay while a branch is named, escape or going elsewhere closes the field and creates nothing"
     (call-with-panel '("a")
       (λ (panel model _message)
         (git "commit" "--allow-empty" "-m" "first")
@@ -305,7 +311,11 @@
         (name-branch! panel "other")
         (check-equal? (remq* usual (send (send panel get-content) get-children))
                       (list (send (send panel get-branch-field) get-canvas)))
-        (press! panel 'escape #:in (send (send panel get-branch-field) get-canvas))
+        (define field-canvas (send (send panel get-branch-field) get-canvas))
+        (press! panel 'escape #:in field-canvas)
+        (check-equal? (send (send panel get-content) get-children) usual)
+        (name-branch! panel "other")
+        ((get-field on-blur field-canvas))
         (settle! model)
         (check-equal? (send (send panel get-content) get-children) usual)
         (check-equal? (git "branch") before)

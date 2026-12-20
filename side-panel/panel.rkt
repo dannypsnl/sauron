@@ -88,6 +88,7 @@
       (unless (eq? chosen shown)
         (set! shown chosen)
         (send files stop-naming!)
+        (send changes stop-naming!)
         (when bar-canvas
           (place-shown!)
           (redraw! bar-canvas)))
