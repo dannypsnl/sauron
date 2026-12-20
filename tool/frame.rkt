@@ -4,8 +4,10 @@
          framework
          racket/gui/base
 
+         "../drawing/shortcut.rkt"
          "../navigation/controls.rkt"
          "../navigation/history.rkt"
+         "../navigation/shortcuts.rkt"
          "../navigation/tab-row.rkt"
          "../project/projects.rkt"
          "../project/tracker.rkt"
@@ -127,17 +129,16 @@
                 [get-editors all-definitions]
                 [get-code-panel (λ () (send (get-definitions-canvas) get-parent))]))
         (set! editors (new vertical-panel% [parent side-by-side]))
-        (set! tab-row (new tab-row% [parent editors]))
+        (set! tab-row (new tab-row% [parent editors] [toggle-side-panel! (λ () (toggle-side-panel!))]))
         (place-side-panel!)
+        (define-values (side-panel-letter side-panel-prefix) (menu-shortcut side-panel-key))
         (new menu-item% [parent (send this get-show-menu)]
           [label "Show/Hide Side Panel"]
           [callback (λ (c e) (toggle-side-panel!))]
           ;;; c+y   show/hide side panel (on Linux, MacOS)
           ;;; c+s+y show/hide side panel (on Windows)
-          [shortcut #\y]
-          [shortcut-prefix (case (system-type)
-                             [(windows) '(ctl shift)]
-                             [else (get-default-shortcut-prefix)])])
+          [shortcut side-panel-letter]
+          [shortcut-prefix side-panel-prefix])
 
         (add-version-control-items!
          (send this get-show-menu)

@@ -2,20 +2,27 @@
 
 (provide tab-row%)
 
-(require "controls.rkt")
+(require "controls.rkt"
+         "shortcuts.rkt"
+         "../drawing/small-button.rkt")
 
 (define tab-row%
   (class horizontal-panel%
+    (init-field toggle-side-panel!)
     (super-new [stretchable-height #f] [alignment '(left bottom)])
 
-    (define arrows #f)
-    (set! arrows (add-history-buttons! this))
+    (define buttons #f)
+    (set! buttons (new horizontal-pane% [parent this] [stretchable-width #f] [stretchable-height #f]))
+    (new small-button% [parent buttons] [label "Show/Hide Side Panel"] [key side-panel-key]
+         [lines '(((6 . 7) (18 . 7)) ((6 . 12) (18 . 12)) ((6 . 17) (18 . 17)))]
+         [act! toggle-side-panel!])
+    (add-history-buttons! buttons)
 
     (define/override (change-children choose)
       (super change-children
              (λ (children)
                (define chosen (choose children))
-               (if arrows (cons arrows (remq arrows chosen)) chosen))))
+               (if buttons (cons buttons (remq buttons chosen)) chosen))))
 
     (define/public (take-tabs! panel)
       (for ([child (in-list (send panel get-children))] #:when (is-a? child tab-panel%))
@@ -24,23 +31,30 @@
 (module+ test
   (require rackunit)
 
+  (define toggled 0)
   (define frame (new frame% [label ""]))
-  (define row (new tab-row% [parent frame]))
+  (define row (new tab-row% [parent frame] [toggle-side-panel! (λ () (set! toggled (add1 toggled)))]))
   (define code (new vertical-panel% [parent frame]))
   (define tabs (new tab-panel% [parent code] [choices '("a" "b")] [style '(no-border)] [stretchable-height #f]))
   (define canvas (new canvas% [parent code]))
-  (define arrows (first (send row get-children)))
+  (define buttons (first (send row get-children)))
 
-  (test-case "the arrows are there without tabs"
-    (check-equal? (send row get-children) (list arrows)))
+  (test-case "the buttons are there without tabs"
+    (check-equal? (send row get-children) (list buttons)))
 
-  (test-case "the tabs move to the right of the arrows, the code stays below"
+  (test-case "the tabs move to the right of the buttons, the code stays below"
     (send row take-tabs! code)
-    (check-equal? (send row get-children) (list arrows tabs))
+    (check-equal? (send row get-children) (list buttons tabs))
     (check-equal? (send code get-children) (list canvas)))
 
-  (test-case "hiding the tabs and showing them first keeps the arrows first"
+  (test-case "hiding the tabs and showing them first keeps the buttons first"
     (send (send tabs get-parent) change-children (λ (children) (remq tabs children)))
-    (check-equal? (send row get-children) (list arrows))
+    (check-equal? (send row get-children) (list buttons))
     (send row change-children (λ (children) (cons tabs children)))
-    (check-equal? (send row get-children) (list arrows tabs))))
+    (check-equal? (send row get-children) (list buttons tabs)))
+
+  (test-case "a click on the three lines shows or hides the side panel"
+    (define lines (first (send buttons get-children)))
+    (for ([kind '(enter left-down left-up leave)])
+      (send lines on-event (new mouse-event% [event-type kind] [x 12] [y 12])))
+    (check-equal? toggled 1)))

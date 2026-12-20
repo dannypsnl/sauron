@@ -9,7 +9,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+enter} run selection, wrapper, next, or previous expression in REPL}
  ;;; project management
  @item{@litchar{c+m} open the project window to switch, open, or create projects}
- @item{@litchar{c+y} show/hide the side panel (Linux, MacOS only)}
+ @item{@litchar{c+y} show/hide the side panel (Linux, MacOS only), the three lines above the code do the same}
  @item{@litchar{c+s+y} show/hide the side panel (Windows only)}
  ;;; refactor
  @item{@litchar{f2} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}

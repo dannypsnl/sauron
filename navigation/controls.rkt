@@ -5,15 +5,12 @@
 
 (require "history.rkt"
          "shortcuts.rkt"
-         "../drawing/layout.rkt"
          "../drawing/shortcut.rkt"
-         "../drawing/tips.rkt")
+         "../drawing/small-button.rkt")
 
 (struct way (label key points possible? go!))
 (define back (way "Back" back-key '((11 . 7) (6 . 12) (11 . 17)) can-go-back? go-back!))
 (define forward (way "Forward" forward-key '((13 . 7) (18 . 12) (13 . 17)) can-go-forward? go-forward!))
-
-(define size 24)
 
 (define (add-history-items! menu)
   (for ([to (in-list (list back forward))])
@@ -22,9 +19,8 @@
 (define (add-history-buttons! row)
   (define buttons
     (new horizontal-pane% [parent row] [stretchable-width #f] [stretchable-height #f]))
-  (define tips (new tips% [parent (send row get-top-level-window)]))
   (for ([to (in-list (list back forward))])
-    (new way-button% [parent buttons] [to to] [tips tips]))
+    (new way-button% [parent buttons] [to to]))
   buttons)
 
 (define way-item%
@@ -39,51 +35,15 @@
     (watch-history! this)))
 
 (define way-button%
-  (class canvas%
-    (init-field to tips)
-    (super-new [style '(transparent no-focus)] [min-width size] [min-height size]
-               [stretchable-width #f] [stretchable-height #f])
-    (inherit get-dc refresh)
-
-    (define hovered? #f)
-    (define pressed? #f)
-    (define/private (possible?) ((way-possible? to)))
+  (class small-button%
+    (init to)
+    (match-define (way label key points possible? go!) to)
+    (match-define (list start (and point (cons x y)) end) points)
+    (super-new [label label] [key key] [possible? possible?] [act! go!]
+               [lines (list (list start point) (list point end) (list point (cons (- small-button-size x) y)))])
+    (inherit refresh)
     (define/public (history-changed!) (refresh))
-    (watch-history! this)
-
-    (define/override (on-event event)
-      (case (send event get-event-type)
-        [(enter)
-         (set! hovered? #t)
-         (send tips point-at! this (tipped 0 0 size size (tip (way-label to) (way-key to))))]
-        [(leave)
-         (set!-values (hovered? pressed?) (values #f #f))
-         (send tips point-at! this #f)]
-        [(left-down)
-         (set! pressed? #t)
-         (send tips dismiss!)]
-        [(left-up)
-         (define clicked? pressed?)
-         (set! pressed? #f)
-         (when (and clicked? (possible?))
-           ((way-go! to)))])
-      (refresh))
-
-    (define/override (on-paint) (paint (get-dc)))
-    (define/public (paint dc)
-      (define color (get-label-foreground-color))
-      (define (faded alpha)
-        (make-color (send color red) (send color green) (send color blue) alpha))
-      (send dc set-smoothing 'smoothed)
-      (when (and hovered? (possible?))
-        (send dc set-pen "black" 1 'transparent)
-        (send dc set-brush (faded (if pressed? 0.2 0.1)) 'solid)
-        (send dc draw-rounded-rectangle 1 1 (- size 2) (- size 2) 4))
-      (send dc set-pen (new pen% [color (faded (if (possible?) 0.8 0.25))] [width 1.6] [cap 'round]))
-      (match-define (list start (and tip-of-arrow (cons tip-x tip-y)) end) (way-points to))
-      (send dc draw-lines (list start tip-of-arrow))
-      (send dc draw-lines (list tip-of-arrow end))
-      (send dc draw-line tip-x tip-y (- size tip-x) tip-y))))
+    (watch-history! this)))
 
 (module+ test
   (require framework
@@ -121,10 +81,10 @@
     (for ([kind '(enter left-down left-up leave)])
       (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12]))))
   (define (darkest button)
-    (define bitmap (make-bitmap size size #f))
+    (define bitmap (make-bitmap small-button-size small-button-size #f))
     (send button paint (new bitmap-dc% [bitmap bitmap]))
-    (define pixels (make-bytes (* 4 size size)))
-    (send bitmap get-argb-pixels 0 0 size size pixels)
+    (define pixels (make-bytes (* 4 small-button-size small-button-size)))
+    (send bitmap get-argb-pixels 0 0 small-button-size small-button-size pixels)
     (for/fold ([darkest 255]) ([red (in-bytes pixels 1 #f 4)]) (min darkest red)))
   (define (greyed-out? button) (> (darkest button) 128))
   (define (usable)
