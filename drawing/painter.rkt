@@ -4,6 +4,7 @@
 
 (require framework
          (prefix-in sk: skia)
+         "../editor/coloring.rkt"
          "../overlay.rkt"
          "icons.rkt"
          "layout.rkt"
@@ -16,7 +17,8 @@
   (define dark? (< (+ (send background red) (send background green) (send background blue)) 384))
   (define (either light dark) (apply make-color (if dark? dark light)))
   (define-values (green red) (values (either '(30 125 50) '(125 200 130)) (either '(200 40 40) '(240 125 125))))
-  (hasheq 'background background
+  (apply hasheq
+          'background background
           'header (popup-background-color)
           'border (faded 0.15)
           'text (text-color)
@@ -40,7 +42,28 @@
           'added-tint (toward green 0.14)
           'removed-tint (toward red 0.14)
           'match (match-color)
-          'other-match (other-match-color)))
+          'other-match (other-match-color)
+          (code-colors background)))
+
+(define (code-colors background)
+  (define styles (new style-list%))
+  (define (faded color) (and color (mix background color 0.5)))
+  (append*
+   (for/list ([kind (in-list code-kinds)])
+     (define-values (color backing) (code-color styles kind))
+     (define-values (name name-in-comment) (names-of kind))
+     (list name color (backing-of name) backing
+           name-in-comment (faded color) (backing-of name-in-comment) (faded backing)))))
+
+(define (code-color styles kind)
+  (define found
+    (color-prefs:lookup-in-color-scheme (string->symbol (format "framework:syntax-color:scheme:~a" kind))))
+  (cond
+    [(is-a? found color%) (values found #f)]
+    [else
+     (define style (send styles find-or-create-style (send styles basic-style) found))
+     (values (send style get-foreground)
+             (and (not (send style get-transparent-text-backing)) (send style get-background)))]))
 
 (define (current-fonts)
   (define (choice font fallback #:smaller [smaller 0] #:weight [weight 'normal])
@@ -62,9 +85,9 @@
     (define writer (new writer% [choices (current-fonts)]))
     (define colors
       (for/hasheq ([(name color) (in-hash (current-colors))])
-        (values name (sk:rgba (send color red) (send color green) (send color blue) 255))))
+        (values name (and color (sk:rgba (send color red) (send color green) (send color blue) 255)))))
     (define paints
-      (for/hasheq ([(name color) (in-hash colors)])
+      (for/hasheq ([(name color) (in-hash colors)] #:when color)
         (values name (sk:make-paint #:color color))))
     (define mixed-paints (make-hash))
     (define/private (paint-of color)
@@ -94,6 +117,7 @@
     (define/public (paint! canvas items)
       (for ([item (in-list items)])
         (match item
+          [(fill _ _ _ _ _ color) #:when (not (hash-ref colors color #t)) (void)]
           [(fill x y width height 0 color)
            (sk:draw-rect! canvas x y width height (paint-of color))]
           [(fill x y width height radius color)
@@ -185,4 +209,14 @@
                              (for/list ([kind '(context added removed hunk remark)])
                                (page-in (diff-line kind 1 1 "中文 text"))))])
             (define pixels (paint view))
-            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel pixels x 19)))) 1))))))))
+            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel pixels x 19)))) 1)))))))
+
+  (test-case "a background that the color scheme gives to code is painted"
+    (isolate-preferences!)
+    (define on-yellow (make-object style-delta%))
+    (send on-yellow set-delta-background (make-color 255 250 188))
+    (color-prefs:set-in-color-scheme 'framework:syntax-color:scheme:comment on-yellow)
+    (define (painted kind)
+      (pixel (paint (list (fill 0 0 400 400 0 'danger) (fill 0 0 400 400 0 (backing-of kind)))) 5 5))
+    (check-equal? (painted 'code-comment) '(255 250 188))
+    (check-equal? (painted 'code-symbol) (pixel (paint (list (fill 0 0 400 400 0 'danger))) 5 5))))
