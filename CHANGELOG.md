@@ -42,6 +42,13 @@
   of the files in it; open files keep their unsaved changes, and the tab of a renamed file follows it
 - starting DrRacket no longer downloads the list of project templates
 - dependency: `raco-new`, `raco-invoke` and `curly-fn-lib` are no longer needed
+- c+b opens a window to go to any definition or file of the project, it lists the definitions of the current file
+  before anything is typed; jump to definition and references moved to c+click
+- c+s+b goes back also when the tab was closed, also after opening a file from the file tree or the references window,
+  c+s+j goes forward again
+- the current project is analyzed when DrRacket starts, instead of only after switching to another project,
+  references no longer say that files are not analyzed
+- definitions made by macros in other files are no longer taken for definitions of the file that uses them
 - c+click on a definition opens the references window: references grouped by file, each with its line,
   next to a preview; up and down preview, enter or a double click jumps and leaves the window open, escape closes it
   - the window is reused for the next name, it remembers its position, size and divider

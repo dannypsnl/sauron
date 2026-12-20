@@ -2,7 +2,8 @@
 (provide make-record
          (struct-out record)
          (struct-out file-references)
-         (struct-out file-requires))
+         (struct-out file-requires)
+         (struct-out file-definitions))
 (require data/interval-map)
 
 (define (make-record #:doc [doc (make-interval-map)]
@@ -26,3 +27,4 @@
 
 (struct file-references (path text spans) #:transparent)
 (struct file-requires (path text spans) #:transparent)
+(struct file-definitions (path text spans) #:transparent)

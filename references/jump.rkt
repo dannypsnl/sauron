@@ -1,9 +1,12 @@
 #lang racket/gui
 (provide current-text
-         jump-to)
+         jump-to
+         jump-to-span)
 (require framework
          "group.rkt"
-         "../collect/source.rkt")
+         "relocate.rkt"
+         "../collect/source.rkt"
+         "../navigation/history.rkt")
 
 (define (open-definitions path)
   (define frame (send (group:get-the-frame-group) locate-file path))
@@ -21,15 +24,21 @@
         (source-text path))))
 
 (define (jump-to r)
-  (define path (reference-path r))
+  (jump-to-span (reference-path r) (reference-analyzed r) (list (reference-start r) (reference-end r))))
+
+(define (jump-to-span path analyzed span)
   (when (current-text path)
-    (handler:edit-file path)
-    (define definitions (open-definitions path))
-    (when definitions
-      (define-values (start end _found?) (place-in r (send definitions get-text)))
-      (send definitions set-position start end)
-      (define canvas (send definitions get-canvas))
-      (when canvas (send canvas focus)))))
+    (remembering-place
+     (λ ()
+       (handler:edit-file path)
+       (define definitions (open-definitions path))
+       (when definitions
+         (when span
+           (define-values (start end _found?)
+             (apply (relocator analyzed (send definitions get-text)) span))
+           (send definitions set-position start end))
+         (define canvas (send definitions get-canvas))
+         (when canvas (send canvas focus)))))))
 
 (module+ test
   (require rackunit

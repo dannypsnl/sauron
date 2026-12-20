@@ -5,6 +5,7 @@
          racket/gui/base
 
          "../file-tree/panel.rkt"
+         "../navigation/history.rkt"
          "../project/projects.rkt"
          "../project/tracker.rkt"
          "../project/window.rkt"
@@ -94,7 +95,7 @@
         (set! side-by-side (new side-by-side% [parent (super get-definitions/interactions-panel-parent)]))
         (set! file-tree
               (new file-tree-panel% [parent side-by-side]
-                [open-file (λ (path) (open-from-tree! path))]
+                [open-file (λ (path) (remembering-place (λ () (open-from-tree! path))))]
                 [switch-project! show-project-window]
                 [leave! (λ () (focus-editor!))]
                 [get-editors all-definitions]))

@@ -2,7 +2,8 @@
 
 (require net/sendurl
          syntax/parse/define
-         "jump-to-def.rkt"
+         "navigation/history.rkt"
+         "navigation/window.rkt"
          "collect/api.rkt"
          "references/window.rkt"
          "version-control/window.rkt"
@@ -155,7 +156,6 @@
 ; 1. jump to definition (on a binding/reference)
 ; 2. show references of current definition (on a definition)
 (define (jump-to-definition-or-references editor event)
-  (jump-add! (send editor get-tab) (send editor get-start-position))
   (define filename (send editor get-filename))
   (define start-pos (send editor get-start-position))
   (cond
@@ -178,17 +178,11 @@
   (define clicked (send editor find-position x y #f on-text?))
   (send editor set-position clicked)
   (when (unbox on-text?)
-    (jump-to-definition-or-references editor event)))
+    (remembering-place (λ () (jump-to-definition-or-references editor event)))))
 (cmd/ctrl+ "leftbutton" (when-code-editor jump-from-click))
-(cmd/ctrl+ "s:b"
-           (λ (editor event)
-             (define frame (receiver-frame editor))
-             (match (and frame (jump-pop!))
-               [#f (void)]
-               [(jump-pos tab pos)
-                (send frame change-to-tab tab)
-                (define ed (send tab get-defs))
-                (send ed set-position pos)])))
+(cmd/ctrl+ "b" (λ (editor event) (show-navigation-window)))
+(cmd/ctrl+ "s:b" (λ (editor event) (go-back!)))
+(cmd/ctrl+ "s:j" (λ (editor event) (go-forward!)))
 
 ;;; c+s+t reopen the recently closed tab
 (cmd/ctrl+ "s:t"

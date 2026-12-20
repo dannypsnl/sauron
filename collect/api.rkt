@@ -5,6 +5,7 @@
          forget
          await-record
          requires-to
+         definitions-in
          get-doc
          get-def
          references-to
@@ -166,6 +167,13 @@
                                  (append location (list required))))]
               #:unless (null? spans))
     (file-requires file (bytes->string/utf-8 (record-text rec)) (sort spans < #:key first))))
+
+(define (definitions-in wanted?)
+  (for/list ([(file rec) (in-hash (unbox store))] #:when (wanted? file))
+    (file-definitions file
+                      (bytes->string/utf-8 (record-text rec))
+                      (for/list ([(range _id) (in-dict (record-defs rec))])
+                        (list (car range) (cdr range))))))
 
 (module+ test
   (require rackunit

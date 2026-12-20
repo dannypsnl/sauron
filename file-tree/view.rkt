@@ -8,6 +8,7 @@
          racket/math
          racket/path
          "entries.rkt"
+         "kinds.rkt"
          "model.rkt"
          "../drawing/layout.rkt")
 
@@ -84,10 +85,7 @@
   (cond
     [(row-open? shown) 'open-folder]
     [(entry-folder? (row-entry shown)) 'folder]
-    [(regexp-match? #rx"^[.]git" name) 'git]
-    [(regexp-match? #px"(?i:[.](rkt[ld]?|scrbl|ss|scm|rhm|js|ts|jsx|tsx|css|html|json|py|rb|rs|go|c|h|cc|cpp|hpp|java|sh|lean))$" name) 'code]
-    [(regexp-match? #px"(?i:[.](md|txt|log|org|tex))$" name) 'text]
-    [else 'document]))
+    [else (kind-of-file name)]))
 
 (define (take-at-most items most)
   (if (> (length items) most) (take items most) items))
