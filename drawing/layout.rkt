@@ -91,7 +91,7 @@
   (append (if folder-fits? (list (words x middle shown-folder font 'dim)) '())
           (list (words (if folder-fits? (+ x folder-width) x) middle shown-name font 'text))))
 
-(define (wrapped-words type text x top room font color)
+(define (wrapped-words type text x top room font color #:align [align 'center])
   (define (fits? line) (<= ((type-measure type) font line) room))
   (define lines
     (for/fold ([lines '()] #:result (reverse lines)) ([word (in-list (string-split text))])
@@ -102,7 +102,7 @@
   (define line-height ((type-line-height type) font))
   (for/list ([line (in-list lines)] [index (in-naturals)])
     (define shown (shorten type font line room 'end))
-    (words (+ x (/ (- room ((type-measure type) font shown)) 2))
+    (words (if (eq? align 'left) x (+ x (/ (- room ((type-measure type) font shown)) 2)))
            (+ top (* (+ index 1/2) line-height))
            shown font color)))
 
