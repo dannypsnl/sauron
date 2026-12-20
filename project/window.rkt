@@ -209,6 +209,56 @@
     (set! window ((make-window))))
   (send window open-from frame))
 
+(module+ main
+  (require "../test-preferences.rkt"
+           "test-support.rkt")
+  (isolate-preferences! #:except look-of-drracket?)
+  (color-prefs:register-info-based-color-schemes)
+
+  (define project-view%
+    (class frame%
+      (inherit set-label)
+      (super-new [label ""] [width 420] [height 300] [border 8])
+      (new message% [parent this]
+        [label (format "Press ~a to switch to another project" (shortcut-label toggle-window-key))])
+      (define files (new list-box% [parent this] [label #f] [choices '()]))
+      (define/public (show-project path)
+        (set-label (format "Current project: ~a" (file-name-from-path path)))
+        (send files set (map path->string (directory-list path))))
+      (define/override (on-subwindow-char receiver event)
+        (cond
+          [(pressed? toggle-window-key event) (show-project-window #f) #t]
+          [else (super on-subwindow-char receiver event)]))))
+
+  (call-with-template
+   (λ (folder repository)
+     (define (example path . files)
+       (define project (build-path folder path))
+       (make-directory* project)
+       (for ([file files]) (display-to-file "#lang racket/base\n" (build-path project file)))
+       (list (path->string (file-name-from-path project)) (path->string project)))
+     (define blog (example "home/blog" "posts.rkt" "server.rkt" "style.css"))
+     (preferences:set-default 'files-viewer:workspaces
+                              (list blog
+                                    (example "home/game" "main.rkt" "player.rkt" "world.rkt")
+                                    (example "work/game" "client.rkt" "protocol.rkt")
+                                    (list "deleted" (path->string (build-path folder "home/deleted"))))
+                              list?)
+     (preferences:set-default 'current-project (second blog) path-string?)
+     (track-recent-projects!)
+     (define view (new project-view%))
+     (preferences:add-callback 'current-project (λ (_ path) (send view show-project path)))
+     (send view show-project (second blog))
+     (define (offer-example receive)
+       (receive (cons (template "example" "Cloned from this computer" repository) built-in-templates)))
+     (make-window (λ () (new project-window% [open-project open-in-drracket] [receive-templates offer-example])))
+     (send view show #t)
+     (let wait ()
+       (when (or (send view is-shown?) (and window (send window is-shown?)))
+         (sleep/yield 0.2)
+         (wait)))))
+  (exit))
+
 (module+ test
   (require rackunit
            "../test-preferences.rkt"
