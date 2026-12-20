@@ -19,7 +19,6 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{f2} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
  @item{@litchar{c+<click>} on a reference/binding jump to definition; on a definition open the @secref["references"] window}
- @item{@litchar{c+b} open the @secref["navigation"] window, to go to a definition or a file of the project}
  @item{@litchar{c+s+b} go back to the previous position, @litchar{c+s+j} go forward again; the arrows at the left of the toolbar do the same}
  ;;; open document
  @item{@litchar{c+d} open documentation}
@@ -36,18 +35,6 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
 @section{Editor}
 
 Editor can auto formatting your racket file.
-
-@section[#:tag "navigation"]{Go to Definition or File}
-
-@litchar{c+b} opens a window that finds definitions and files of the current project. Before anything is typed, it lists the definitions of the current file.
-
-@itemlist[
- @item{type a part of a name or a folder}
- @item{@litchar{<up>}/@litchar{<down>} select, @litchar{<enter>} or a click goes there and closes the window}
- @item{@litchar{<esc>} or @litchar{c+b} close the window}
- ]
-
-Definitions come from the last analysis of the saved files, the window tells how many files are left.
 
 @section[#:tag "references"]{References}
 

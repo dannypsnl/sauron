@@ -1,10 +1,8 @@
 #lang racket/gui
 (provide current-text
-         jump-to
-         jump-to-span)
+         jump-to)
 (require framework
          "group.rkt"
-         "relocate.rkt"
          "../collect/source.rkt"
          "../navigation/history.rkt")
 
@@ -24,19 +22,15 @@
         (source-text path))))
 
 (define (jump-to r)
-  (jump-to-span (reference-path r) (reference-analyzed r) (list (reference-start r) (reference-end r))))
-
-(define (jump-to-span path analyzed span)
+  (define path (reference-path r))
   (when (current-text path)
     (remembering-place
      (λ ()
        (handler:edit-file path)
        (define definitions (open-definitions path))
        (when definitions
-         (when span
-           (define-values (start end _found?)
-             (apply (relocator analyzed (send definitions get-text)) span))
-           (send definitions set-position start end))
+         (define-values (start end _found?) (place-in r (send definitions get-text)))
+         (send definitions set-position start end)
          (define canvas (send definitions get-canvas))
          (when canvas (send canvas focus)))))))
 
@@ -123,14 +117,11 @@
     (jump-to name)
     (check-not-equal? (get-field shown-file frame) path))
 
-  (test-case "going to a file that is open keeps its caret, going back returns to the file before"
-    (define-values (before after) (values (file "before.rkt" "(before)") (file "after.rkt" "(after)")))
-    (send frame open after)
-    (send (definitions-of after) set-position 3)
+  (test-case "going back after a jump returns to the file before"
+    (define-values (before after) (values (file "before.rkt" "(before)") (file "after.rkt" "(name)")))
     (send frame open before)
-    (jump-to-span after #f #f)
+    (jump-to (reference-to "name" after))
     (check-equal? (get-field shown-file frame) after)
-    (check-equal? (send (definitions-of after) get-start-position) 3)
     (go-back!)
     (check-equal? (get-field shown-file frame) before))
 

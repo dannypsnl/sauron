@@ -117,7 +117,7 @@
                              [(windows) '(ctl shift)]
                              [else (get-default-shortcut-prefix)])])
 
-        (add-navigation-items! (send this get-show-menu))
+        (add-history-items! (send this get-show-menu))
 
         (let ([edit-menu (send this get-edit-menu)])
           (for ([item (send edit-menu get-items)]

@@ -1,7 +1,6 @@
 #lang racket/gui
 
-(provide current-file
-         remembering-place
+(provide remembering-place
          go-back!
          go-forward!
          can-go-back?
@@ -62,10 +61,6 @@
        (let ([definitions (send (send frame get-current-tab) get-defs)])
          (place (or (send definitions get-filename) definitions)
                 (send definitions get-start-position)))))
-
-(define (current-file)
-  (define here (current-place))
-  (and here (path? (place-target here)) (place-target here)))
 
 (define (visit! to)
   (match-define (place target position) to)

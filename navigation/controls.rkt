@@ -1,11 +1,10 @@
 #lang racket/gui
 
-(provide add-navigation-items!
+(provide add-history-items!
          add-history-buttons!)
 
 (require "history.rkt"
          "shortcuts.rkt"
-         "window.rkt"
          "../drawing/layout.rkt"
          "../drawing/shortcut.rkt"
          "../drawing/tips.rkt")
@@ -16,22 +15,9 @@
 
 (define size 24)
 
-(define (add-item! menu label key act! #:class [item% menu-item%])
-  (define-values (shortcut prefix) (menu-shortcut key))
-  (new item% [parent menu] [label label] [callback (λ (_item _event) (act!))]
-       [shortcut shortcut] [shortcut-prefix prefix]))
-
-(define (add-navigation-items! menu)
-  (add-item! menu "Go to Definition or File…" toggle-window-key show-navigation-window)
+(define (add-history-items! menu)
   (for ([to (in-list (list back forward))])
-    (define way-item%
-      (class menu-item%
-        (super-new)
-        (inherit enable)
-        (define/public (history-changed!) (enable ((way-possible? to))))
-        (history-changed!)
-        (watch-history! this)))
-    (add-item! menu (way-label to) (way-key to) (way-go! to) #:class way-item%)))
+    (new way-item% [parent menu] [to to])))
 
 (define (add-history-buttons! toolbar)
   (define buttons
@@ -40,6 +26,17 @@
   (for ([to (in-list (list back forward))])
     (new way-button% [parent buttons] [to to] [tips tips]))
   (send toolbar change-children (λ (children) (cons buttons (remq buttons children)))))
+
+(define way-item%
+  (class menu-item%
+    (init-field to)
+    (define-values (key prefix) (menu-shortcut (way-key to)))
+    (super-new [label (way-label to)] [callback (λ (_item _event) ((way-go! to)))]
+               [shortcut key] [shortcut-prefix prefix])
+    (inherit enable)
+    (define/public (history-changed!) (enable ((way-possible? to))))
+    (history-changed!)
+    (watch-history! this)))
 
 (define way-button%
   (class canvas%
@@ -94,7 +91,6 @@
            "../test-preferences.rkt")
 
   (isolate-preferences!)
-  (preferences:set-default 'current-project #f (λ (_) #t))
 
   (define code (new text%))
   (send code insert (make-string 100 #\x))
@@ -115,8 +111,8 @@
     (remembering-place (λ () (send code set-position position))))
 
   (define menu (new menu% [parent (send frame get-menu-bar)] [label "View"]))
-  (add-navigation-items! menu)
-  (match-define (list window-item back-item forward-item) (send menu get-items))
+  (add-history-items! menu)
+  (match-define (list back-item forward-item) (send menu get-items))
   (define toolbar (new horizontal-panel% [parent (send frame get-area-container)]))
   (define save-button (new button% [parent toolbar] [label "Save"]))
   (add-history-buttons! toolbar)
@@ -179,18 +175,7 @@
     (define command (if (eq? (system-type 'os) 'macosx) 'cmd 'ctl))
     (check-equal? (for/list ([item (send menu get-items)])
                     (list (send item get-label) (send item get-shortcut) (send item get-shortcut-prefix)))
-                  `(("Go to Definition or File…" #\b (,command))
-                    ("Back" #\b (shift ,command))
+                  `(("Back" #\b (shift ,command))
                     ("Forward" #\j (shift ,command)))))
-
-  (test-case "the menu opens the window to go to a definition or a file"
-    (define (opened)
-      (findf (λ (window) (equal? (send window get-label) "Go to Definition or File")) (get-top-level-windows)))
-    (check-false (opened))
-    (choose! window-item)
-    (define window (opened))
-    (check-not-false window)
-    (send window dismiss!)
-    (send window close-canvases!))
 
   (send (group:get-the-frame-group) remove-frame frame))
