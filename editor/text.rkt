@@ -20,6 +20,8 @@
          insert
          insert-each
          insert-newline
+         indentation
+         with-selections
          delete
          move
          move-lines

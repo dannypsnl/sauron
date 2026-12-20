@@ -15,7 +15,7 @@
          "text.rkt"
          "../drawing/layout.rkt")
 
-(struct look (text colors unfinished))
+(struct look (text colors unfinished marks-between))
 
 (define caret-width 2)
 (define room-after-line 40)
@@ -63,6 +63,7 @@
   (append (list (clip (- left 2) 0 (- width left -2) height
                       (append (append-map (λ (row) (backings row origin line-height (- width origin))) rows)
                               (append-map (λ (row) (selected type source row selections origin line-height)) rows)
+                              (marked-places type rows ((look-marks-between shown) first-line end-line) origin line-height)
                               (append-map (λ (row) (letters row origin line-height (- left origin) (- width origin))) rows)
                               (append-map (λ (row) (carets type shown row selections origin line-height)) rows))))
           (line-numbers type rows left line-height (map (λ (chosen) (spot-line (selection-caret chosen))) selections))
@@ -105,6 +106,15 @@
           (+ (runs-width runs) end-of-line)))
     (fill (+ origin from) top (- to from) line-height 0 'selected)))
 
+(define (marked-places type rows marks origin line-height)
+  (for*/list ([place (in-list marks)] [shown (in-list rows)]
+              #:when (<= (spot-line (first place)) (row-index shown) (spot-line (second place))))
+    (match-define (list start end color) place)
+    (match-define (row index top runs) shown)
+    (define from (if (= (spot-line start) index) (x-of-column type runs (spot-column start)) 0))
+    (define to (if (= (spot-line end) index) (x-of-column type runs (spot-column end)) (runs-width runs)))
+    (fill (+ origin from) top (- to from) line-height 2 color)))
+
 (define (carets type shown drawn selections origin line-height)
   (match-define (row index top runs) drawn)
   (define-values (main unfinished) (values (main-selection (look-text shown)) (look-unfinished shown)))
@@ -131,7 +141,7 @@
 
   (define fixed (type (λ (font text) (* 10 (string-length text))) (λ (font) 20)))
   (define (view source #:scroll [scroll 0] #:unfinished [unfinished #f] #:height [height 100])
-    (code-view fixed 400 height (look source (uncolored (line-count source)) unfinished)
+    (code-view fixed 400 height (look source (uncolored (line-count source)) unfinished (λ (_first _end) '()))
                #:scroll scroll #:scroll-x 0 #:hovered #f))
   (define (code items) (clip-items (first items)))
   (define (fills items color) (filter (λ (item) (and (fill? item) (eq? (fill-color item) color))) items))

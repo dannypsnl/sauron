@@ -2,7 +2,10 @@
 
 (provide action-for)
 
-(require "text.rkt"
+(require framework/preferences
+         syntax-color/racket-indentation
+         "indentation.rkt"
+         "text.rkt"
          "../drawing/shortcut.rkt"
          (only-in "../overlay.rkt" plain-character?))
 
@@ -82,9 +85,16 @@
      (case key
        [(#\backspace) (deletion 'left 'word-left 'back-to-line-start)]
        [(#\rubout) (deletion 'right 'word-right 'on-to-line-end)]
-       [(#\return numpad-enter) (λ (document) (send document edit! 'newline insert-newline))]
-       [(#\tab) (λ (document) (send document edit! 'typing insert "  "))]
-       [else (and (plain-character? event) (λ (document) (send document type! (string key))))])]))
+       [(#\return numpad-enter) (λ (document) (send document edit-code! 'newline newline-and-indent (head-type)))]
+       [(#\tab) (λ (document) (send document edit-code! 'indenting indent-lines (head-type)))]
+       [else (and (plain-character? event) (λ (document) (type! document key)))])]))
+
+(define (head-type)
+  (racket-tabify-table->head-sexp-type (preferences:get 'framework:tabify)))
+(define (type! document key)
+  (if (and (memv key '(#\) #\] #\})) (preferences:get 'framework:fixup-parens))
+      (send document close! (string key))
+      (send document type! (string key))))
 
 (module+ test
   (require rackunit
@@ -124,6 +134,17 @@
         ((action-for (new key-event% [key-code key] [control-down #t]) 10) document))
       (for-each press-control '(#\e #\h #\b #\d #\n #\a #\f #\k))
       (check-equal? (content document) "one t\nt")))
+
+  (test-case "enter and tab indent the code, a closing parenthesis fits the one it closes"
+    (define document (new document% [content "#lang racket\n"]))
+    (send document color-for! 1000 0)
+    (press document 'down #:command? #t)
+    (for ([key "(define (f x)\r[g x)\r)"])
+      (press document key)
+      (send document color-for! 1000 0))
+    (check-equal? (content document) "#lang racket\n(define (f x)\n  [g x]\n  )")
+    (press document #\tab)
+    (check-equal? (content document) "#lang racket\n(define (f x)\n  [g x]\n  )"))
 
   (test-case "keys add carets and leave them"
     (define document (new document% [content "a a\na"]))

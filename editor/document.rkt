@@ -7,6 +7,7 @@
          racket/string
          racket/treelist
          "coloring.rkt"
+         "parentheses.rkt"
          "text.rkt")
 
 (struct step (kind before after changes))
@@ -45,8 +46,10 @@
       (define-values (next changes) (apply change current arguments))
       (unless (null? changes)
         (set! undoable (remember (step kind current next changes) undoable))
-        (set! redoable '())
-        (show! next changes)))
+        (set! redoable '()))
+      (show! next changes))
+    (define/public (edit-code! kind change . arguments)
+      (send this edit! kind (λ (source) (apply change source colors arguments))))
 
     (define/public (undo!)
       (unless (null? undoable)
@@ -63,6 +66,9 @@
 
     (define/public (type! string)
       (edit! (if (string=? (string-trim string) "") 'space 'typing) insert string))
+
+    (define/public (close! string)
+      (edit! 'typing insert-each (close-with current colors string)))
 
     (define/public (copy)
       (define strings (selected-strings current))

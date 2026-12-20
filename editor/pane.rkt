@@ -5,6 +5,7 @@
 (require racket/class
          racket/list
          "line-layout.rkt"
+         "parentheses.rkt"
          "text.rkt"
          "view.rkt"
          "../drawing/layout.rkt"
@@ -15,7 +16,7 @@
 
 (define code-pane%
   (class pane%
-    (init-field document post)
+    (init-field document post [marks-between (λ (_first-line _end-line) '())])
     (inherit-field type width height redraw scroll shown-scroll pressed hovered)
     (inherit scroll-to!)
     (super-new)
@@ -26,7 +27,18 @@
     (define coloring-planned? #f)
 
     (define/private (source) (send document get-text))
-    (define/private (shown) (look (source) (send document get-colors) unfinished))
+    (define/private (shown)
+      (look (source) (send document get-colors) unfinished
+            (λ (first-line end-line) (append (pair-marks) (marks-between first-line end-line)))))
+    (define-values (paired-text paired-colors) (values #f #f))
+    (define pair #f)
+    (define/private (pair-marks)
+      (define-values (text colors) (values (source) (send document get-colors)))
+      (unless (and (eq? text paired-text) (eq? colors paired-colors))
+        (set!-values (paired-text paired-colors) (values text colors))
+        (set! pair (matching-pair text colors)))
+      (for/list ([place (in-list (or pair '()))])
+        (list place (spot (spot-line place) (add1 (spot-column place))) 'border)))
     (define/private (left) (code-left type (line-count (source))))
     (define/private (first-visible)
       (if type
