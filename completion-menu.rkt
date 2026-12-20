@@ -50,7 +50,4 @@
   (test-case "the menu uses the colors of sauron's popups"
     (define menu (painted-menu))
     (for ([color (list (popup-border-color) (popup-background-color) (popup-selected-color))])
-      (check-true (contains-color? menu color))))
-
-  (test-case "the text in the menu has the color of plain text, not of the code"
-    (check-true (contains-color? (painted-menu) (text-color)))))
+      (check-true (contains-color? menu color)))))

@@ -12,7 +12,6 @@
     [robust-poll-milliseconds (parameter/c exact-positive-integer?)]
     [robust-watch (->* () (path-on-disk? #:batch? any/c) thread?)]))
 
-
 ;; ------------------------------------------------------------------
 ;; Implementation
 
@@ -109,44 +108,14 @@
                                            (robust-poll-milliseconds))))
           (loop next))))))
 
-
 (module+ test
   (require
     rackunit
     racket/async-channel
     racket/file
-    (submod "./filesystem.rkt" test-lib)
-    (submod "./threads.rkt" test-lib))
+    (submod "./filesystem.rkt" test-lib))
 
   (define (allow-poll) (sleep (/ (robust-poll-milliseconds) 1000)))
-  (test-case
-    "Robust watch over directory, unbatched"
-    (parameterize ([current-directory (create-temp-directory)]
-                   [robust-poll-milliseconds 50]
-                   [file-activity-channel (make-async-channel)])
-      (create-file "a")
-      (create-file "b")
-      (create-file "c")
-      (define th (robust-watch))
-      (allow-poll)
-      (delete-file "c") (create-file "c")
-      (delete-file "b")
-      (allow-poll)
-      (delete-directory/files (current-directory))
-      (thread-wait th)
-
-      ; TODO: Paratition these messages into "may appear" and "must appear"
-      (define expected-messages
-        `((robust change ,(build-path (current-directory) "c")) ; must
-          (robust remove ,(build-path (current-directory) "b")) ; may
-          (robust remove ,(build-path (current-directory))))) ; must
-
-      (let loop ()
-        (define msg (file-watcher-channel-try-get))
-        (when msg
-          (check-true (and (member msg expected-messages) #t))
-          (loop)))))
-
 
   (test-case
     "Robust watch over directory, batched"

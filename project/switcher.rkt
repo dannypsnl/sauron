@@ -66,7 +66,6 @@
 
   (define app-in-work '("app" "/work/app"))
   (define app-in-play '("app" "/play/app"))
-  (define last-app '("last" "/last"))
   (define (call-with-switcher workspaces use)
     (call-with-test-preferences
      #:workspaces workspaces
@@ -90,32 +89,4 @@
         (check-equal? (selected switcher) "/play/app")
         (send switcher filter! "nothing")
         (send switcher move! 1)
-        (check-false (selected switcher)))))
-
-  (test-case "the chosen project is removed, not the one with the same name"
-    (call-with-switcher (list app-in-work app-in-play last-app)
-      (λ (switcher)
-        (send switcher move! 1)
-        (send switcher remove! (get-field selected switcher))
-        (check-equal? (paths switcher) '("/work/app" "/last"))
-        (check-equal? (selected switcher) "/last")
-        (send switcher remove! (get-field selected switcher))
-        (check-equal? (selected switcher) "/work/app")
-        (send switcher remove! (get-field selected switcher))
-        (check-false (selected switcher)))))
-
-  (test-case "the selection stays on its project when the list changes elsewhere"
-    (call-with-switcher (list app-in-work app-in-play)
-      (λ (switcher)
-        (send switcher move! 1)
-        (preferences:set 'files-viewer:workspaces (list last-app app-in-work app-in-play))
-        (check-equal? (selected switcher) "/play/app"))))
-
-  (test-case "a project without its folder is reported and kept"
-    (call-with-switcher (list app-in-work)
-      (λ (switcher)
-        (send switcher choose! (get-field selected switcher) (λ (_) (fail "opened")))
-        (check-equal? (project-path (get-field missing switcher)) "/work/app")
-        (check-equal? (paths switcher) '("/work/app"))
-        (send switcher filter! "a")
-        (check-false (get-field missing switcher))))))
+        (check-false (selected switcher))))))

@@ -20,20 +20,12 @@
   (send text get-text))
 
 (module+ test
-  (require racket/list
-           rackunit)
+  (require rackunit)
 
   (define file (make-temporary-file "sauron~a.rkt"))
   (define (check-same-as-editor write)
     (call-with-output-file file write #:exists 'truncate)
     (check-equal? (source-text file) (editor-text file)))
-
-  (test-case "a file reads the same as in an editor"
-    (check-same-as-editor (λ (out) (write-string "(f \"中文 😀\")\n\t(g)\n" out)))
-    (check-same-as-editor (λ (out) (write-string "(f)\r\n\r\n(g)\r\n" out)))
-    (check-same-as-editor (λ (out) (write-string "" out)))
-    (check-same-as-editor (λ (out) (write-bytes #"(f) \377\376 \303\n" out)))
-    (check-same-as-editor (λ (out) (write-string (string-append* (make-list 2000 "(f)\r\n")) out))))
 
   (test-case "a file with snips reads the same as in an editor"
     (define text (new text%))

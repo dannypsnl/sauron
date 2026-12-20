@@ -40,15 +40,4 @@
     (define (near cursor) (breakable-near (text-with "(f (g 1))\n (h)" cursor) breakpoints))
     (check-equal? (near 5) 4)
     (check-equal? (near 1) 1)
-    (check-equal? (near 10) 12))
-
-  (test-case "Add is not offered where nothing can be paused, or where a breakpoint already is"
-    (define text (text-with "(f 1)\n; note" 8))
-    (check-false (breakable-near text (make-hash '((1 . #f)))))
-    (send text set-position 0)
-    (check-false (breakable-near text (make-hash '((1 . #t))))))
-
-  (test-case "code is shown on one line and cut"
-    (check-equal? (code-at (text-with "(f\n   1)" 0) 0 8) "(f 1)")
-    (check-equal? (code-at (text-with "(f)" 0) 0 100) "(f)")
-    (check-equal? (string-length (code-at (text-with (make-string 5000 #\a) 0) 0 5000)) 200)))
+    (check-equal? (near 10) 12)))

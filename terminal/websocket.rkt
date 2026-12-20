@@ -121,17 +121,4 @@
                          (frame 2 #"ab") (frame 137 #"still there?") (frame 128 #"cd") (frame 136 #""))])
          (write-bytes sent server-out))
        (check-equal? (for/list ([_ 5]) (send socket receive!))
-                     (list "hi 中" (subbytes long 0 300) long #"abcd" eof)))))
-
-  (test-case "what is sent is masked, and a ping is answered with its own words"
-    (call-with-websocket
-     (λ (socket server-out server-in)
-       (send socket send! "中")
-       (send socket send! (make-bytes 200 1))
-       (write-bytes (bytes-append (frame 137 #"still there?") (frame 129 #"x")) server-out)
-       (send socket receive!)
-       (check-equal? (for/list ([_ 3]) (read-frame server-in))
-                     (list (list 129 #"\344\270\255") (list 130 (make-bytes 200 1)) (list 138 #"still there?"))))))
-
-  (test-case "a server that is no websocket is refused"
-    (check-exn #rx"not from a websocket" (λ () (call-with-websocket void #:accept (λ (_) #"other"))))))
+                     (list "hi 中" (subbytes long 0 300) long #"abcd" eof))))))

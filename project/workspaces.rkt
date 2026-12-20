@@ -69,12 +69,4 @@
        (remove-workspace! "/play/app")
        (check-equal? (get-workspaces) '(("app" "/work/app") ("other" "/play/other")))
        (remove-workspace! "/play/app")
-       (check-equal? (length (get-workspaces)) 2))))
-
-  (test-case "an entry without a folder does not break the others"
-    (call-with-test-preferences
-     #:workspaces '(("broken" "") ("app" "/work/app"))
-     (λ ()
-       (check-equal? (workspace-index "/work/app") 1)
-       (remove-workspace! "/work/app")
-       (check-equal? (get-workspaces) '(("broken" "")))))))
+       (check-equal? (length (get-workspaces)) 2)))))

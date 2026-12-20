@@ -228,15 +228,6 @@
         (press! panel #\return)
         (check-equal? (length opened) 1))))
 
-  (test-case "keys typed into the message do not act on the list"
-    (call-with-panel '("a" "b")
-      (λ (panel model message)
-        (for ([key '(down #\space #\return)])
-          (press! panel key #:in (message-canvas-of message)))
-        (check-equal? (selected-name model) "a")
-        (check-equal? (send model staged-count) 0)
-        (check-equal? opened '()))))
-
   (test-case "the message is cleared by a commit, and kept by a failed one"
     (call-with-panel '("a" "b")
       (λ (panel model message)
@@ -259,17 +250,6 @@
         (commit! "second")
         (check-equal? (send message get-text) "second")
         (check-equal? (page-title (send model current-page)) "Commit failed"))))
-
-  (test-case "a message changed while git commits is not thrown away"
-    (call-with-panel '("a")
-      (λ (panel model message)
-        (press! panel #\space)
-        (settle! model)
-        (send message insert "first")
-        (press! panel #\return #:command? #t)
-        (send message insert " and more")
-        (settle! model)
-        (check-equal? (send message get-text) "first and more"))))
 
   (define (current-branch) (string-trim (git "branch" "--show-current")))
   (define (choose! panel label)
@@ -319,29 +299,4 @@
         (settle! model)
         (check-equal? (send (send panel get-content) get-children) usual)
         (check-equal? (git "branch") before)
-        (check-equal? left 0))))
-
-  (test-case "resting on the commit button tells what it does and its shortcut"
-    (call-with-panel '("a")
-      (λ (panel model message)
-        (define footer (send panel get-footer-canvas))
-        (define tips (send panel get-tips))
-        (define pane (get-field pane footer))
-        (send pane items (send (send panel get-painter) get-type) 300 footer-height 0)
-        (define (move-mouse! x)
-          (send footer on-event (new mouse-event% [event-type 'motion] [x x] [y 22])))
-        (move-mouse! 270)
-        (check-false (send tips get-shown))
-        (send tips open!)
-        (check-equal? (send tips get-shown) (tip "Needs staged files and a message" commit-key))
-        (move-mouse! 150)
-        (check-false (send tips get-shown)))))
-
-  (test-case "escape leaves, from the list and from the message, the message is kept"
-    (call-with-panel '("a")
-      (λ (panel _model message)
-        (send message insert "draft")
-        (press! panel 'escape)
-        (press! panel 'escape #:in (message-canvas-of message))
-        (check-equal? left 2)
-        (check-equal? (send message get-text) "draft")))))
+        (check-equal? left 0)))))

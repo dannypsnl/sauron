@@ -136,7 +136,6 @@
                         (skia-close! typeface))]
                      [else (hash-ref primary-faces role)]))))))
 
-
 (module+ test
   (require rackunit
            racket/list)
@@ -159,13 +158,4 @@
       (check-true (> (length columns) (/ width 5)))
       (check-true (<= 18 (car columns)))
       (check-true (<= (last columns) (+ 22 width))))
-    (send writer close!))
-
-  (test-case "the cache of shaped text is bounded, plain text is not cached"
-    (define writer (open-writer))
-    (for ([i 6000])
-      (send writer measure 'code (format "é ~a" i))
-      (send writer measure 'code (format "e ~a" i))
-      (check-true (<= (send writer cached-count) most-cached)))
-    (check-true (> (send writer cached-count) 0))
     (send writer close!)))

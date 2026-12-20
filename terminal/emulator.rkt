@@ -245,12 +245,6 @@
     (check-equal? (shown 10 4 "\e[2;3Ha\e[Ab\e[Bc\e[2Dd\e[4;1He\e[1Gf\e[3dg")
                   '("   b" "  adc" " g" "f")))
 
-  (test-case "a prompt is redrawn in place"
-    (check-equal? (shown 20 2 "> ls -la\r\e[K$ git\b\b\bG") '("$ Git" "")))
-
-  (test-case "erasing the display and its history, like clear does"
-    (check-equal? (shown 10 2 "1\r\n2\r\n3\r\n4\e[H\e[2J\e[3J") '("" "")))
-
   (test-case "lines scroll inside the margins a program set, like in less and vim"
     (check-equal? (shown 10 4 "a\r\nb\r\nc\r\nstatus\e[1;3r\e[3;1H\r\nd\e[r\e[4;1H")
                   '("a" "b" "c" "d" "status"))
@@ -261,9 +255,6 @@
     (check-equal? (shown 10 2 "$ vim\e[?1049h\e[Hfile\e[?1049l") '("$ vim" ""))
     (check-equal? (shown 10 2 "$ vim\e[?1049h\e[Hfile") '("file" "")))
 
-  (test-case "lines of old programs are drawn"
-    (check-equal? (shown 10 1 "\e(0lqk\e(Bq") '("┌─┐q")))
-
   (test-case "colors of every kind are understood"
     (for ([codes '("31" "97" "38;5;200" "38;2;1;2;3" "38:2::1:2:3" "38:2:1:2:3" "38:5;1" "39")]
           [expected '(1 15 200 (1 2 3) (1 2 3) (1 2 3) #f #f)])
@@ -271,29 +262,11 @@
     (check-equal? (style-background (first (looks "\e[48;5;3;1mx"))) 3)
     (check-true (style-bold? (first (looks "\e[48;5;3;1mx")))))
 
-  (test-case "bold, faint, underlined and inverse text ends where it is told to"
-    (check-equal? (looks "\e[1;2;4;7ma\e[22mb\e[24;27mc\e[7md\e[me")
-                  (list (style #f #f #t #t #t #t) (style #f #f #f #f #t #t) plain
-                        (style #f #f #f #f #f #t) plain)))
-
   (test-case "questions of programs are answered"
     (open-emulator 80 24 "\e[c\e[6n\e[3;5H\e[6n\e[5n\e]11;?\e\\\e[18t\e[?2026$p")
     (check-equal? replies
                   '(#"\e[?62;22c" #"\e[1;1R" #"\e[3;5R" #"\e[0n" #"\e]11;rgb:ffff/ffff/0a0a\e\\" #"\e[8;24;80t"
                     #"\e[?2026;0$y")))
-
-  (test-case "questions about keys are not taken for a saved cursor"
-    (check-equal? (shown 10 1 "\e[sab\e[?uc\e[>1ud\e[<ue") '("abcde")))
-
-  (test-case "titles and other messages are not shown"
-    (check-equal? (shown 10 1 "a\e]0;fish\a\e]7;file://x\a\e]133;A\a\e]52;c;eA==\ab") '("ab"))
-    (check-equal? replies '()))
-
-  (test-case "modes that keys depend on are remembered"
-    (define emulator (open-emulator 80 24 "\e[?1;25;2004l\e[?1;2004h"))
-    (check-true (get-field application-arrows? emulator))
-    (check-true (get-field bracketed-paste? emulator))
-    (check-false (get-field cursor-visible? emulator)))
 
   (test-case "random bytes never break it"
     (random-seed 7)

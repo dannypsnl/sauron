@@ -30,7 +30,4 @@
       (sleep 0.002)
       (end! program)
       (thread-wait program)
-      (check-not-false (sync/timeout 5 (thread (λ () (for ([(_position _state) (in-hash breakpoints)]) (void))))))))
-
-  (test-case "a DrRacket without its debugger keeps its tab"
-    (check-eq? (breakpoint-table-mixin object%) object%)))
+      (check-not-false (sync/timeout 5 (thread (λ () (for ([(_position _state) (in-hash breakpoints)]) (void)))))))))

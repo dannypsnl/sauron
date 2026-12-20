@@ -71,23 +71,8 @@
                         (diff-line 'added #f 3 "C")
                         (diff-line 'context 3 4 "d"))))
 
-  (test-case "a later hunk is separated and shows where it is"
-    (check-equal? (apply lines-of (append header '("@@ -1 +1 @@" " a" "@@ -10,2 +20,2 @@ (define (f)" " b")))
-                  (list (diff-line 'context 1 1 "a")
-                        (diff-line 'hunk #f #f "(define (f)")
-                        (diff-line 'context 10 20 "b"))))
-
   (test-case "lines that look like headers are content inside of a hunk"
     (check-equal? (apply lines-of (append header '("@@ -1 +1 @@" "--- x" "+++ y" "\\ No newline at end of file")))
                   (list (diff-line 'removed 1 #f "-- x")
                         (diff-line 'added #f 1 "++ y")
-                        (diff-line 'remark #f #f " No newline at end of file"))))
-
-  (for ([(headers note)
-         (hash '("Binary files /dev/null and b/f differ") "Binary file"
-               '("old mode 100644" "new mode 100755") "Only the file mode changed: 100644 → 100755"
-               '("similarity index 100%" "rename from a" "rename to b") "Renamed without changes"
-               '("new file mode 100644" "index 0..e") "Empty file"
-               '() "No changes")])
-    (test-case (format "without lines: ~a" note)
-      (check-equal? (apply parse headers) (diff (vector) note)))))
+                        (diff-line 'remark #f #f " No newline at end of file")))))

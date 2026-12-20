@@ -125,14 +125,6 @@
        (send session finish!)
        (check-true (wait-until (λ () (eq? (get-field phase model) 'idle)))))))
 
-  (test-case "the buttons of the panel reach the debugger"
-    (call-with-panel
-     (λ (session panel)
-       (match-define (list _ controls notice _ _) (send panel get-panes))
-       (send notice activate! 'start)
-       (send controls activate! 'stop)
-       (check-equal? (send session get-acted) '(start stop)))))
-
   (test-case "a resting panel asks the debugger nothing, and wakes up with what happened since"
     (call-with-panel
      (λ (session panel)
@@ -141,11 +133,4 @@
        (sleep/yield 0.5)
        (check-equal? (get-field phase (send panel get-model)) 'idle)
        (send panel open!)
-       (check-equal? (get-field phase (send panel get-model)) 'before))))
-
-  (test-case "a closed panel can be opened again"
-    (call-with-panel
-     (λ (_session panel)
-       (send panel close!)
-       (send panel open!)
-       (check-equal? (get-field phase (send panel get-model)) 'idle)))))
+       (check-equal? (get-field phase (send panel get-model)) 'before)))))

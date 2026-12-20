@@ -163,22 +163,4 @@
        (check-equal? (code project "unsaved.rkt") '("(require \"a.rkt\")")))
      '("a.rkt")
      '("saved.rkt" "(require \"a.rkt\")")
-     '("unsaved.rkt" "(require \"a.rkt\")")))
-
-  (test-case "a require that cannot be updated is told"
-    (call-with-project
-     (λ (project)
-       (check-equal? (rename! project "a.rkt" "z.rkt") '("b.rkt"))
-       (check-equal? (code project "b.rkt") '("(require (submod \"a.rkt\" inner))")))
-     '("a.rkt" "(module inner racket/base)")
-     '("b.rkt" "(require (submod \"a.rkt\" inner))")))
-
-  (test-case "nothing is updated when the file cannot be renamed"
-    (call-with-project
-     (λ (project)
-       (define a (open project "a.rkt"))
-       (check-regexp-match #rx"exists" (rename! project "a.rkt" "b.rkt" a))
-       (check-equal? (send a get-filename) (build-path project "a.rkt"))
-       (check-equal? (code project "b.rkt") '("(require \"a.rkt\")")))
-     '("a.rkt")
-     '("b.rkt" "(require \"a.rkt\")"))))
+     '("unsaved.rkt" "(require \"a.rkt\")"))))

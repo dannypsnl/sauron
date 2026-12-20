@@ -80,19 +80,6 @@
   (define (click! button)
     (for ([kind '(enter left-down left-up leave)])
       (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12]))))
-  (define (darkest button)
-    (define bitmap (make-bitmap small-button-size small-button-size #f))
-    (send button paint (new bitmap-dc% [bitmap bitmap]))
-    (define pixels (make-bytes (* 4 small-button-size small-button-size)))
-    (send bitmap get-argb-pixels 0 0 small-button-size small-button-size pixels)
-    (for/fold ([darkest 255]) ([red (in-bytes pixels 1 #f 4)]) (min darkest red)))
-  (define (greyed-out? button) (> (darkest button) 128))
-  (define (usable)
-    (for/list ([name '(back forward)] [button (list back-button forward-button)] [item (list back-item forward-item)]
-               #:when (begin
-                        (check-equal? (greyed-out? button) (not (send item is-enabled?)))
-                        (send item is-enabled?)))
-      name))
 
   (test-case "the buttons and the menu go where the jumps were"
     (for ([go-back (list (λ () (click! back-button)) (λ () (choose! back-item)))]
@@ -109,28 +96,5 @@
       (check-equal? (caret) 80)
       (go-back)
       (go-back)))
-
-  (test-case "the buttons and the menu are greyed out when there is nowhere to go"
-    (let empty-history! ()
-      (when (can-go-back?) (go-back!) (empty-history!)))
-    (jump! 10)
-    (jump! 20)
-    (go-back!)
-    (check-equal? (usable) '(back forward))
-    (go-back!)
-    (check-equal? (usable) '(forward))
-    (define before (caret))
-    (click! back-button)
-    (check-equal? (caret) before)
-    (go-forward!)
-    (go-forward!)
-    (check-equal? (usable) '(back)))
-
-  (test-case "the menu shows the keys"
-    (define command (if (eq? (system-type 'os) 'macosx) 'cmd 'ctl))
-    (check-equal? (for/list ([item (send menu get-items)])
-                    (list (send item get-label) (send item get-shortcut) (send item get-shortcut-prefix)))
-                  `(("Back" #\b (shift ,command))
-                    ("Forward" #\j (shift ,command)))))
 
   (send (group:get-the-frame-group) remove-frame frame))

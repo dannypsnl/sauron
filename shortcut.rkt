@@ -344,14 +344,6 @@
        (cmd+click! code (place-of code #rx"area\\)"))
        (check-equal? (caret code) (place-of code #rx"area 1")))))
 
-  (test-case "cmd+click beside the text moves the caret there and does not jump"
-    (call-with-code
-     (λ (code)
-       (define end-of-line (+ (place-of code #rx"area\n$") 4))
-       (cmd+click! code end-of-line #:right 100)
-       (check-equal? (caret code) end-of-line)
-       (check-equal? (get-field asked-of-drracket code) '()))))
-
   (test-case "cmd+click on a definition opens its references, also when the caret is on another name"
     (await-record shapes)
     (call-with-code

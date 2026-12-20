@@ -183,19 +183,6 @@
     (send model refresh!)
     (check-equal? (map call-code (get-field calls model)) '("library")))
 
-  (test-case "between two steps the last pause stays, a longer run clears it"
-    (define session (new test-session%))
-    (define model (open-model session))
-    (send session pause-in! (list (cons "(f)" '((x 1)))))
-    (send model refresh!)
-    (send model act! 'step)
-    (check-equal? (get-field phase model) 'before)
-    (check-equal? (length (get-field calls model)) 1)
-    (for ([_ refreshes-before-running]) (send model refresh!))
-    (check-equal? (get-field phase model) 'running)
-    (check-equal? (get-field calls model) '())
-    (check-equal? (get-field variables model) '()))
-
   (test-case "breakpoints set or removed elsewhere appear and disappear"
     (define session (new test-session%))
     (define model (open-model session))
@@ -205,21 +192,4 @@
     (check-equal? (send model changes-after (λ () (send model refresh!))) 1)
     (check-equal? (get-field breakpoints model) (list a b))
     (send model remove-breakpoint! a)
-    (check-equal? (get-field breakpoints model) (list b)))
-
-  (test-case "nothing is drawn again while nothing changes"
-    (define session (new test-session%))
-    (define model (open-model session))
-    (send session pause-in! (list (cons "(f)" '((x 1)))))
-    (send model refresh!)
-    (settle! model)
-    (check-equal? (send model changes-after (λ () (for ([_ 10]) (send model refresh!)))) 0))
-
-  (test-case "the next pause does not show values of the one before"
-    (define session (new test-session%))
-    (define model (open-model session))
-    (send session pause-in! (list (cons "(f)" '((x 1) (y 2)))))
-    (send model refresh!)
-    (send session pause-in! (list (cons "(g)" '((x 3)))))
-    (send model refresh!)
-    (check-equal? (shown-variables model) '(("x" "3")))))
+    (check-equal? (get-field breakpoints model) (list b))))

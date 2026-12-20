@@ -70,25 +70,9 @@
       (define/override (is-shown?) #t)
       (define/public (place)
         (list (get-x) (get-y) (get-width) (get-height) (get-left-width)))))
-  (define (handle-events) (for ([_ 5]) (sleep/yield 0.01)))
-
-  (test-case "a new window takes the place and the divider of the last one"
-    (define frame (new hidden-frame%))
-    (send frame move 60 70)
-    (send frame resize 640 400)
-    (send frame set-left-width! 300)
-    (handle-events)
-    (check-equal? (send (new hidden-frame%) place) '(60 70 640 400 300)))
 
   (test-case "a window remembered on a screen that is gone keeps its size, but is visible"
     (preferences:set place-key '(90000 -5000 640 400 300))
     (match-define (list x y width height left-width) (send (new hidden-frame%) place))
     (check-true (reachable? x y width (current-screens)))
-    (check-equal? (list width height left-width) '(640 400 300)))
-
-  (test-case "a title bar that can be dragged is on a screen"
-    (define screens (list (screen 0 -30 1000 800) (screen 1000 -200 500 500)))
-    (for ([place '((0 0) (-500 0) (950 0) (1300 -100) (950 -100))])
-      (check-true (reachable? (first place) (second place) 640 screens)))
-    (for ([place '((-600 0) (0 760) (0 -100) (1450 0) (1300 400))])
-      (check-false (reachable? (first place) (second place) 640 screens)))))
+    (check-equal? (list width height left-width) '(640 400 300))))

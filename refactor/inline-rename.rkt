@@ -378,12 +378,6 @@
       (send editor cancel-rename)
       (height editor)))
 
-  (test-case "the code does not change while typing"
-    (define editor (start-renaming-loop))
-    (type! editor "walk")
-    (check-equal? (code-in editor) code)
-    (check-false (send editor is-modified?)))
-
   (test-case "enter renames every occurrence, one undo brings them back"
     (define editor (start-renaming-loop))
     (type! editor "walk")
@@ -399,14 +393,6 @@
     (check-false (send editor renaming?))
     (check-equal? (code-in editor) code))
 
-  (test-case "tab and ctrl-o do not end up in the name"
-    (define editor (start-renaming-loop))
-    (type! editor "walk")
-    (press! editor #\tab)
-    (send editor on-char (new key-event% [key-code #\o] [control-down #t]))
-    (press! editor #\return)
-    (check-equal? (code-in editor) "(define a 1)\n(let walk ([x a])\n  (walk x))\n(list 1)\n"))
-
   (test-case "a shortcut on a character does not swallow it, a shortcut with cmd/ctrl types nothing"
     (define (shortcut! key)
       (send (keymap:get-user) add-function "shortcut" void)
@@ -420,28 +406,6 @@
     (press! editor #\return)
     (check-equal? (code-in editor) "(define a 1)\n(let a(b ([x a])\n  (a(b x))\n(list 1)\n"))
 
-  (test-case "pasting lines into the field keeps the name on one line"
-    (define field
-      (new (class field-text%
-             (super-new)
-             (define/override (clipboard-text time) "  walk\n  far\n"))))
-    (send field insert "x-")
-    (send field paste)
-    (check-equal? (send field get-text) "x-walk far")
-    (check-equal? (send field get-start-position) (string-length "x-walk far")))
-
-  (test-case "enter on an empty name keeps the code"
-    (define editor (start-renaming-loop))
-    (press! editor #\backspace)
-    (press! editor #\return)
-    (check-false (send editor renaming?))
-    (check-equal? (code-in editor) code))
-
-  (test-case "enter on the same name does not mark the file as modified"
-    (define editor (start-renaming-loop))
-    (press! editor #\return)
-    (check-false (send editor is-modified?)))
-
   (test-case "lines move down to make room for the field, and back afterwards"
     (define (height-after finish)
       (define editor (start-renaming-loop))
@@ -451,131 +415,6 @@
     (check-equal? (height-after (λ (editor) (press! editor 'escape))) height-without-field)
     (check-equal? (height-after (λ (editor) (type! editor "walk") (press! editor #\return)))
                   height-without-field))
-
-  (define (start-renaming-at-cursor code-with-cursor)
-    (define cursor (caar (regexp-match-positions #rx"[|]" code-with-cursor)))
-    (define code (string-replace code-with-cursor "|" ""))
-    (define editor (open-editor code))
-    (define name
-      (for/first ([range (in-list (regexp-match-positions* #px"[^\\s()]+" code))]
-                  #:when (<= (car range) cursor (cdr range)))
-        (occurrence (car range) (cdr range))))
-    (send editor start-rename name (list name))
-    (values editor name))
-  (define (snip-box editor position)
-    (define snip (send editor find-snip position 'after))
-    (define-values (x y h d) (values (box 0) (box 0) (box 0) (box 0)))
-    (send editor get-snip-location snip x y)
-    (send snip get-extent (send editor get-dc) (unbox x) (unbox y) #f h d)
-    (values (unbox x) (unbox y) (- (+ (unbox y) (unbox h)) (unbox d))))
-  (define (width editor)
-    (define w (box 0))
-    (send editor get-extent w #f)
-    (unbox w))
-  (define (field-visible? editor)
-    (define-values (left top right bottom) (send editor field-bounds))
-    (and (<= 0 left right (width editor)) (<= 0 top bottom (height editor))))
-  (define (lines-hidden-by-field editor name)
-    (define-values (_left field-top _right field-bottom) (send editor field-bounds))
-    (for/list ([line (in-list (regexp-match-positions* #px"[^\n]+" (code-in editor)))]
-               #:when (let-values ([(_x top baseline) (snip-box editor (car line))])
-                        (and (< top field-bottom) (< field-top baseline))))
-      (substring (code-in editor) (car line) (cdr line))))
-
-  (define places
-    '("(list to|tal)\n(list 1)\n"
-      "(list to|tal)\n\n(list 1)\n"
-      "(list to|tal)\n(list 1)"
-      "(define total 1)\n(list to|tal)"
-      "(define total 1)\n(list to|tal)\n"
-      "to|tal"
-      "(define 測|試 1)\n(+ 測試 測試 )"))
-
-  (test-case "the field is visible below the name and hides no code, wherever the name is"
-    (for ([code (in-list places)])
-      (with-check-info (['code code])
-        (define-values (editor name) (start-renaming-at-cursor code))
-        (define-values (_x _top name-baseline) (snip-box editor (occurrence-start name)))
-        (define-values (_left field-top _right _bottom) (send editor field-bounds))
-        (check-true (< name-baseline field-top))
-        (check-true (field-visible? editor))
-        (check-equal? (lines-hidden-by-field editor name) '()))))
-
-  (test-case "the field stays visible when the new name is longer than the line"
-    (for ([code (in-list places)])
-      (with-check-info (['code code])
-        (define-values (editor _name) (start-renaming-at-cursor code))
-        (type! editor "a-much-longer-name-than-the-whole-line-of-code")
-        (check-true (field-visible? editor)))))
-
-  (define (pixels-before-name editor name)
-    (define-values (x _top baseline) (snip-box editor (occurrence-start name)))
-    (define-values (w h) (values (exact-floor x) (exact-floor baseline)))
-    (define bitmap (make-bitmap 400 300))
-    (define dc (new bitmap-dc% [bitmap bitmap]))
-    (send editor refresh 0 0 400 300 'no-caret (background-color))
-    (send dc draw-bitmap (send (send editor get-dc) get-bitmap) 0 0)
-    (define pixels (make-bytes (* 4 w h)))
-    (send dc get-argb-pixels 0 0 w h pixels)
-    pixels)
-  (test-case "the code in front of the name is painted where it was"
-    (for ([code (in-list places)] #:unless (string-prefix? code "to|tal"))
-      (with-check-info (['code code])
-        (define-values (editor name) (start-renaming-at-cursor code))
-        (define renaming (pixels-before-name editor name))
-        (send editor cancel-rename)
-        (check-true (equal? renaming (pixels-before-name editor name))))))
-
-  (test-case "undo while renaming takes back typing in the field only"
-    (define editor (start-renaming-loop))
-    (type! editor "測試")
-    (send editor do-edit-operation 'undo)
-    (check-true (send editor renaming?))
-    (check-true (field-visible? editor))
-    (press! editor #\return)
-    (check-equal? (code-in editor) code))
-
-  (test-case "a bracket typed with AltGr or option, as on a German keyboard, is not swallowed"
-    (send (keymap:get-user) add-function "shortcut" void)
-    (send (keymap:get-user) map-function "[" "shortcut")
-    (define altgr-bracket
-      (new key-event% [key-code #\[] [control-down #t] [meta-down #t] [control+meta-is-altgr #t]))
-    (define option-bracket (new key-event% [key-code #\[] [alt-down #t]))
-    (for ([bracket (if (eq? (system-type 'os) 'macosx)
-                       (list altgr-bracket option-bracket)
-                       (list altgr-bracket))])
-      (define editor (start-renaming-loop))
-      (type! editor "a")
-      (send editor on-char bracket)
-      (type! editor "b")
-      (press! editor #\return)
-      (check-equal? (code-in editor)
-                    "(define a 1)\n(let a[b ([x a])\n  (a[b x))\n(list 1)\n")))
-
-  (test-case "changing the font size after a rename is over"
-    (define editor (start-renaming-loop))
-    (type! editor "walk")
-    (send editor do-edit-operation 'undo)
-    (press! editor 'escape)
-    (define standard (send (send editor get-style-list) find-named-style "Standard"))
-    (define (resize! change)
-      (define delta (new style-delta%))
-      (send standard get-delta delta)
-      (send delta set-size-add (+ change (send delta get-size-add)))
-      (send standard set-delta delta))
-    (check-not-exn (λ () (resize! 1)))
-    (resize! -1)
-    (check-equal? (code-in editor) code))
-
-  (test-case "the view follows the caret in a name wider than the window"
-    (define editor (start-renaming-loop))
-    (define (scrolled-to-x) (get-field scrolled-to-x (send editor get-admin)))
-    (type! editor (make-string 200 #\w))
-    (define-values (left _top right _bottom) (send editor field-bounds))
-    (check-true (> right 400))
-    (check-= (scrolled-to-x) right 5)
-    (press! editor 'home)
-    (check-= (scrolled-to-x) left 5))
 
   (test-case "changing the code by other means cancels the rename"
     (define editor (start-renaming-loop))

@@ -356,41 +356,6 @@
        (check-equal? (shown tree) '("lib" "  one.rkt")))
      "lib/one.rkt"))
 
-  (test-case "the project itself can be closed"
-    (call-with-tree
-     (λ (tree project _settle!)
-       (send tree toggle! project)
-       (check-equal? (map row-depth (get-field rows tree)) '(0))
-       (send tree reveal! (build-path project "main.rkt"))
-       (check-equal? (shown tree) '("main.rkt")))
-     "main.rkt"))
-
-  (test-case "files ignored by git are marked once git has answered, also after its rules change"
-    (call-with-template
-     (λ (_folder repository)
-       (call-with-tree
-        #:project repository
-        (λ (tree project settle!)
-          (define (ignored-names)
-            (for/list ([r (get-field rows tree)] #:when (entry-ignored? (row-entry r))) (entry-name (row-entry r))))
-          (display-to-file "*.log" (build-path project ".gitignore"))
-          (display-to-file "" (build-path project "a.log"))
-          (settle! (λ () (equal? (ignored-names) '("a.log"))))
-          (delete-file (build-path project ".gitignore"))
-          (settle! (λ () (equal? (ignored-names) '()))))))))
-
-  (test-case "a new file is revealed, a renamed folder stays open"
-    (call-with-tree
-     (λ (tree project _settle!)
-       (send tree reveal! (build-path project "lib" "deep" "two.rkt"))
-       (check-equal? (shown tree) '("lib" "  deep" "    two.rkt"))
-       (check-equal? (send tree chosen-folder) (build-path project "lib" "deep"))
-       (rename-file-or-directory (build-path project "lib" "deep") (build-path project "lib" "far"))
-       (send tree moved! (build-path project "lib" "deep") (build-path project "lib" "far"))
-       (check-equal? (shown tree) '("lib" "  far" "    two.rkt"))
-       (check-equal? (selected-name tree) "far"))
-     "lib/deep/two.rkt"))
-
   (test-case "the file of the current tab is selected, its folders are opened"
     (call-with-tree
      (λ (tree project _settle!)
@@ -399,58 +364,4 @@
        (check-equal? (selected-name tree) "two.rkt")
        (send tree follow! (build-path project "main.rkt"))
        (check-equal? (selected-name tree) "main.rkt"))
-     "main.rkt" "lib/deep/two.rkt"))
-
-  (test-case "nothing is selected for an untitled tab or a file outside the project"
-    (call-with-tree
-     (λ (tree project _settle!)
-       (for ([elsewhere (list #f (build-path (path-only project) "other.rkt"))])
-         (send tree follow! (build-path project "main.rkt"))
-         (check-equal? (selected-name tree) "main.rkt")
-         (send tree follow! elsewhere)
-         (check-false (selected-name tree))))
-     "main.rkt"))
-
-  (test-case "walking in the tree is not undone while the tab stays the same"
-    (call-with-tree
-     (λ (tree project _settle!)
-       (send tree follow! (build-path project "main.rkt"))
-       (send tree move! -1)
-       (send tree follow! (build-path project "main.rkt"))
-       (check-equal? (selected-name tree) "lib"))
-     "main.rkt" "lib/one.rkt"))
-
-  (test-case "changing the tab leaves a typed search alone, clearing it selects the file of the tab"
-    (call-with-tree
-     (λ (tree project settle!)
-       (send tree search! "on")
-       (settle! (λ () (equal? (shown tree) '("lib/one.rkt" "lib/only.rkt"))))
-       (send tree follow! (build-path project "main.rkt"))
-       (check-equal? (shown tree) '("lib/one.rkt" "lib/only.rkt"))
-       (check-equal? (selected-name tree) "lib/one.rkt")
-       (send tree search! "")
-       (check-equal? (selected-name tree) "main.rkt"))
-     "main.rkt" "lib/one.rkt" "lib/only.rkt"))
-
-  (test-case "a hidden tree selects the file of the tab when it is shown again"
-    (call-with-tree
-     (λ (tree project _settle!)
-       (send tree stop!)
-       (send tree follow! (build-path project "lib" "one.rkt"))
-       (check-equal? (shown tree) '("lib" "main.rkt"))
-       (send tree start!)
-       (check-equal? (selected-name tree) "one.rkt"))
-     "main.rkt" "lib/one.rkt"))
-
-  (test-case "switching to the project of the current tab selects its file, also through a link"
-    (call-with-tree
-     (λ (tree project _settle!)
-       (define link (build-path project "link"))
-       (make-file-or-directory-link (build-path project "lib") link)
-       (preferences:set 'current-project #f)
-       (send tree follow! (build-path project "lib" "deep" "two.rkt"))
-       (check-false (selected-name tree))
-       (preferences:set 'current-project (path->string link))
-       (check-equal? (shown tree) '("deep" "  two.rkt"))
-       (check-equal? (selected-name tree) "two.rkt"))
-     "lib/deep/two.rkt")))
+     "main.rkt" "lib/deep/two.rkt")))

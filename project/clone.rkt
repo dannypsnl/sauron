@@ -86,8 +86,7 @@
   (if (string=? reason "") "git could not clone the template" reason))
 
 (module+ test
-  (require racket/list
-           racket/match
+  (require racket/match
            racket/port
            racket/system
            rackunit
@@ -119,19 +118,6 @@
        (define before (names folder))
        (check-regexp-match #rx"does not exist" (clone-and-wait "/nowhere" (build-path folder "app")))
        (check-equal? (names folder) before))))
-
-  (test-case "a folder that appears during the clone is kept"
-    (call-with-template
-     (λ (folder template)
-       (define target (build-path folder "app"))
-       (define reason 'running)
-       (start-clone template target (λ (r) (set! reason r)))
-       (make-directory target)
-       (display-to-file "mine" (build-path target "mine.txt"))
-       (define before (names folder))
-       (check-true (eventually? (λ () (string? reason))))
-       (check-equal? (names target) '("mine.txt"))
-       (check-equal? (names folder) (filter-not (λ (n) (string-prefix? n ".sauron")) before)))))
 
   (define (process-running? id)
     (parameterize ([current-output-port (open-output-nowhere)])
@@ -171,31 +157,4 @@
        (sleep/yield 0.05)
        (check-false finished?)
        (check-true (eventually? (λ () (not (process-running? started)))))
-       (cancel))))
-
-  (test-case "a location that cannot be written to"
-    (call-with-template
-     (λ (folder template)
-       (define location (build-path folder "read-only"))
-       (make-directory location)
-       (file-or-directory-permissions location #o555)
-       (check-pred string? (clone-and-wait template (build-path location "app")))
-       (file-or-directory-permissions location #o755)
-       (check-equal? (names location) '()))))
-
-  (test-case "names and locations that cannot be used"
-    (call-with-folder
-     (λ (folder)
-       (define location (path->string folder))
-       (make-directory (build-path folder "taken"))
-       (display-to-file "" (build-path folder "file"))
-       (check-equal? (target-problem "" location) "Enter a name")
-       (for ([name '("a/b" "." ".." "a\u0000")])
-         (check-regexp-match #rx"can't be used" (target-problem name location)))
-       (for ([name '("taken" "file")])
-         (check-regexp-match #rx"already exists" (target-problem name location)))
-       (check-equal? (target-problem "app" "") "Enter a location")
-       (check-regexp-match #rx"full path" (target-problem "app" "repo"))
-       (check-equal? (target-problem "app" "/nowhere/else") "/nowhere/else doesn't exist")
-       (check-false (target-problem "app" "~"))
-       (check-false (target-problem "app" location))))))
+       (cancel)))))

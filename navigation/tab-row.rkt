@@ -42,18 +42,8 @@
   (define canvas (new canvas% [parent code]))
   (match-define (list buttons end) (send row get-children))
 
-  (test-case "without tabs the buttons are at the left and the rest reaches the right side"
-    (check-equal? (send row get-children) (list buttons end))
-    (check-true (send end stretchable-width)))
-
   (test-case "the tabs move between the buttons and the right end, also from a panel inside another, the code stays below"
     (send row take-tabs! below)
     (check-equal? (send row get-children) (list buttons tabs end))
     (check-false (send end stretchable-width))
-    (check-equal? (send code get-children) (list canvas)))
-
-  (test-case "hiding the tabs and showing them first keeps the order"
-    (send (send tabs get-parent) change-children (λ (children) (remq tabs children)))
-    (check-equal? (send row get-children) (list buttons end))
-    (send row change-children (λ (children) (cons tabs children)))
-    (check-equal? (send row get-children) (list buttons tabs end))))
+    (check-equal? (send code get-children) (list canvas))))

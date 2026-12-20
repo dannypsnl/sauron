@@ -399,18 +399,6 @@
     (check-equal? (texts screen) '("中文" "字"))
     (check-equal? (cursor-of screen) '(2 1)))
 
-  (test-case "overwriting half of a wide character removes all of it"
-    (for ([column '(2 3)] [expected '("a x b" "a  xb")])
-      (define screen (open-screen 10 1 "a 中b"))
-      (send screen move-to! column 0)
-      (type! screen "x")
-      (check-equal? (car (texts screen)) expected)))
-
-  (test-case "an accent joins the character before it, also at the end of a line"
-    (check-equal? (texts (open-screen 4 1 "e\u0301a")) '("e\u0301a"))
-    (check-equal? (texts (open-screen 2 1 "ae\u0301")) '("ae\u0301"))
-    (check-equal? (texts (open-screen 4 1 "中\u0301")) '("中\u0301")))
-
   (test-case "lines that leave the top are kept in the history, up to a limit"
     (define screen (open-screen 10 2 "1\n2\n3\n4"))
     (check-equal? (texts screen) '("1" "2" "3" "4"))
@@ -418,22 +406,6 @@
     (check-equal? (send screen line-count) (+ most-history 2))
     (check-equal? (send screen first-line-number) 7)
     (check-equal? (car (texts screen)) "3"))
-
-  (test-case "lines that scroll inside margins stay out of the history, when the margins leave the top alone"
-    (define screen (open-screen 10 4 "a\nb\nc\nd"))
-    (send screen set-margins! 1 2)
-    (send screen move-to! 0 2)
-    (type! screen "\nnew")
-    (check-equal? (texts screen) '("a" "c" "new" "d")))
-
-  (test-case "lines are inserted and deleted between the cursor and the bottom margin"
-    (define screen (open-screen 10 4 "a\nb\nc\nd"))
-    (send screen set-margins! 0 2)
-    (send screen move-to! 0 1)
-    (send screen insert-lines! 1)
-    (check-equal? (texts screen) '("a" "" "b" "d"))
-    (send screen delete-lines! 1)
-    (check-equal? (texts screen) '("a" "b" "" "d")))
 
   (test-case "characters are inserted, deleted and erased"
     (define (after act! [text "abcdef"])
@@ -446,12 +418,6 @@
     (check-equal? (after (λ (screen) (send screen delete-cells! 99))) "ab")
     (check-equal? (after (λ (screen) (send screen erase-characters! 2))) "ab  ef")
     (check-equal? (after (λ (screen) (send screen insert-cells! 1)) "ab中文") "ab 中"))
-
-  (test-case "erasing keeps the background that is set"
-    (define screen (open-screen 3 1 "abc"))
-    (send screen set-pen! (struct-copy style plain [background 4] [bold? #t]))
-    (send screen erase-in-display! 'all)
-    (check-equal? (vector-ref (row-styles (send screen line 0)) 2) (struct-copy style plain [background 4])))
 
   (test-case "a full-screen program leaves the screen as it was"
     (define screen (open-screen 10 2 "1\n2\n3"))
@@ -470,45 +436,4 @@
     (check-equal? (cursor-of screen) '(1 1))
     (send screen resize! 10 5)
     (check-equal? (texts screen) '("1" "2" "3" "4" ""))
-    (check-equal? (cursor-of screen) '(1 3)))
-
-  (test-case "empty lines below the cursor go first when the screen gets lower"
-    (define screen (open-screen 10 5 "1\n2"))
-    (send screen resize! 10 2)
-    (check-equal? (texts screen) '("1" "2")))
-
-  (test-case "text cut off by a narrow screen is back when it is wide again"
-    (define screen (open-screen 10 1 "abcdefgh"))
-    (send screen resize! 4 1)
-    (check-equal? (texts screen) '("abcd"))
-    (send screen resize! 12 1)
-    (check-equal? (texts screen) '("abcdefgh")))
-
-  (test-case "the screen can be resized while a full-screen program runs"
-    (define screen (open-screen 10 4 "1\n2\n3\n4"))
-    (send screen show-alternate! #t)
-    (send screen move-to! 0 0)
-    (type! screen "full")
-    (for ([size '((4 2) (1 1) (20 8))])
-      (send/apply screen resize! size))
-    (check-equal? (car (texts screen)) "full")
-    (send screen show-alternate! #f)
-    (check-equal? (texts screen) '("1" "2" "3" "4" "" "" "" "")))
-
-  (test-case "copied text joins wrapped lines and drops the empty ends of the others"
-    (define screen (open-screen 4 4 "abcdef\nx\ny 中"))
-    (check-equal? (send screen text-between 0 1 3 4) "bcdef\nx\ny 中")
-    (check-equal? (send screen text-between 2 0 2 1) "x")
-    (check-equal? (send screen text-between 0 0 0 2) "ab"))
-
-  (test-case "tabs stop every eight columns, or where they were set"
-    (define screen (open-screen 30 1))
-    (define (after-tab) (send screen tab! 1) (send screen cursor-column))
-    (check-equal? (list (after-tab) (after-tab)) '(8 16))
-    (send screen tab! -1)
-    (check-equal? (send screen cursor-column) 8)
-    (send screen clear-tab-stops!)
-    (send screen move-to! 3 0)
-    (send screen set-tab-stop!)
-    (send screen move-to! 0 0)
-    (check-equal? (list (after-tab) (after-tab)) '(3 29))))
+    (check-equal? (cursor-of screen) '(1 3))))

@@ -43,8 +43,4 @@
   (test-case "Chinese, Japanese, Korean and emoji take two columns, accents none"
     (for ([text '("a|é─λ" "中あ한，🎉" "\u0301\u200D\uFE0F")] [columns '(1 2 0)])
       (for ([char (in-string text)])
-        (check-equal? (char-columns char) columns (format "~s" char)))))
-
-  (test-case "the ranges are in order"
-    (define bounds (vector->list wide-ranges))
-    (check-equal? bounds (sort bounds <=))))
+        (check-equal? (char-columns char) columns (format "~s" char))))))

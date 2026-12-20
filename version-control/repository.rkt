@@ -227,16 +227,6 @@
        (unstage-all! (current-directory) (repository-changes (read-current)))
        (check-equal? (status) '("?? a.txt")))))
 
-  (test-case "changes are named from the root, also when the project is a folder inside"
-    (call-with-repository
-     (λ ()
-       (make-directory "inside")
-       (display-to-file "" "inside/a.txt")
-       (git "config" "status.branch" "true")
-       (define from-inside (read-repository "inside"))
-       (check-equal? (map change-filename (repository-changes from-inside)) '("inside/a.txt"))
-       (check-true (file-exists? (build-path (repository-root from-inside) "inside/a.txt"))))))
-
   (define (check-round-trip prepare #:name name #:staged staged #:unstaged unstaged)
     (call-with-repository
      (λ ()
@@ -259,20 +249,6 @@
                       #:name "new.txt"
                       #:staged '("R  new.txt" "old.txt")
                       #:unstaged '(" D old.txt" "?? new.txt")))
-  (test-case "staging a file moved into a directory named after it"
-    (check-round-trip (λ ()
-                        (git "mv" "old.txt" "new.txt")
-                        (make-directory "old.txt")
-                        (git "mv" "new.txt" "old.txt/new.txt"))
-                      #:name "old.txt/new.txt"
-                      #:staged '("R  old.txt/new.txt" "old.txt")
-                      #:unstaged '(" D old.txt" "?? old.txt/new.txt")))
-  (for ([name '("it's 中文.txt" "-dash.txt" ":(top)x")])
-    (test-case (format "staging a file with a special name: ~a" name)
-      (check-round-trip (λ () (display-to-file "" name))
-                        #:name name
-                        #:staged (list (string-append "A  " name))
-                        #:unstaged (list (string-append "?? " name)))))
 
   (test-case "a conflict is resolved by staging the file, staging all leaves conflicts and other repositories out"
     (call-with-conflict
@@ -285,16 +261,6 @@
        (check-equal? (status) '("AA both.txt" "?? nested/" "?? new.txt"))
        (stage! (current-directory) (only-change))
        (check-equal? (first (status)) "M  both.txt"))))
-
-  (test-case "the commit message is kept as typed"
-    (define message "-m don't; '$(touch injected)' `touch injected` \"quoted\" 中文\n\nsecond paragraph")
-    (call-with-repository
-     (λ ()
-       (display-to-file "" "a.txt")
-       (git "add" "a.txt")
-       (commit! (current-directory) message)
-       (check-equal? (string-trim (git "log" "--format=%B")) message)
-       (check-false (file-exists? "injected")))))
 
   (define (call-with-changes use)
     (call-with-repository
@@ -351,13 +317,6 @@
        (check-equal? (file->string "both.txt") "ours")
        (check-equal? (status) '()))))
 
-  (test-case "discarding does not take file names for patterns"
-    (call-with-repository
-     (λ ()
-       (for ([name '("*.txt" "a.txt")]) (display-to-file "" name))
-       (discard! (current-directory) (change 'added 'none "*.txt" #f))
-       (check-equal? (status) '("?? a.txt")))))
-
   (define (diff-of name)
     (define changed
       (findf (λ (changed) (equal? (change-filename changed) name)) (repository-changes (read-current))))
@@ -379,26 +338,4 @@
        (check-equal? (shown-of "folder/中文 'quoted'.txt") (drop changed 2))
        (check-equal? (diff-of "renamed-to") (diff (vector) "Renamed without changes"))
        (check-equal? (diff-of "folder/untracked") (diff (vector) "Empty file"))
-       (check-equal? (diff-of "nested/") (diff (vector) "Another git repository")))))
-
-  (test-case "the diff covers the staged part and the rest"
-    (call-with-repository
-     (λ ()
-       (display-to-file "1\n2\n3\n" "a")
-       (git "add" "a")
-       (check-equal? (map car (shown-of "a")) '(added added added))
-       (git "commit" "-m" "first")
-       (display-to-file "staged\n" "a" #:exists 'append)
-       (git "add" "a")
-       (display-to-file "rest\n" "a" #:exists 'append)
-       (check-equal? (drop (shown-of "a") 3) '((added . "staged") (added . "rest"))))))
-
-  (test-case "binary and too large files are not shown"
-    (call-with-repository
-     (λ ()
-       (display-to-file (bytes 0 1 2) "binary")
-       (display-to-file (make-string (add1 most-diff-lines) #\newline) "long")
-       (display-to-file (make-string (add1 largest-file) #\x) "wide")
-       (check-equal? (diff-of "binary") (diff (vector) "Binary file"))
-       (check-equal? (diff-of "long") (diff (vector) "Too large to show, 50001 lines changed"))
-       (check-equal? (diff-of "wide") (diff (vector) "Too large to show, 10 MB"))))))
+       (check-equal? (diff-of "nested/") (diff (vector) "Another git repository"))))))

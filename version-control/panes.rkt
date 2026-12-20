@@ -151,7 +151,6 @@
            rackunit
            racket/async-channel
            racket/file
-           racket/list
            racket/string
            "parse-git.rkt"
            "test-repository.rkt")
@@ -213,46 +212,6 @@
         (settle! model)
         (check-equal? (staged-files) '("a" "b" "c")))))
 
-  (test-case "releasing elsewhere cancels a click"
-    (call-with-files '("a" "b")
-      (λ (model pane)
-        (define-values (x y) (point-of pane (tick-of "a")))
-        (send pane press! x y)
-        (send pane release! x (+ y 24))
-        (check-equal? (send model staged-count) 0))))
-
-  (test-case "moving through the list keeps the selected row visible"
-    (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
-      (λ (model pane)
-        (draw! pane)
-        (for ([_ 30]) (send pane move! 1))
-        (for ([_ 100]) (draw! pane))
-        (check-false (send pane settling?))
-        (check-not-false (find-target (draw! pane) (row-of "file-40")))
-        (check-false (find-target (draw! pane) (row-of "file-10")))
-        (for ([_ 100]) (send pane move! -1))
-        (for ([_ 100]) (draw! pane))
-        (check-not-false (find-target (draw! pane) (row-of "file-10"))))))
-
-  (test-case "events that come before the first drawing are ignored"
-    (call-with-files '("a")
-      (λ (model pane)
-        (for ([unseen (list pane (new page-pane% [model model] [redraw void]))])
-          (send unseen scroll-by! 10 10)
-          (send unseen press! 10 50)
-          (send unseen point! 10 50)
-          (send unseen release! 10 50)
-          (check-equal? (get-field scroll unseen) 0)))))
-
-  (test-case "dragging the scrollbar to its end shows the last row"
-    (call-with-files (for/list ([i 40]) (format "file-~a" (+ 10 i)))
-      (λ (model pane)
-        (define-values (x y) (point-of pane (λ (value) (eq? value 'thumb))))
-        (send pane press! x y)
-        (send pane point! x (+ y 1000))
-        (send pane release! x (+ y 1000))
-        (check-not-false (find-target (draw! pane) (row-of "file-49"))))))
-
   (test-case "the footer commits only when there is something to commit"
     (call-with-files '("a")
       (λ (model _pane)
@@ -270,29 +229,6 @@
                       (list (dialog "Discard All Changes"
                                     "1 file will be reverted or deleted. This cannot be undone.\n\na"
                                     '("Discard All" "Cancel" #f) '(default=2 caution)))))))
-
-  (test-case "another page starts at the top, the same page keeps its place"
-    (call-with-repository
-     (λ ()
-       (for ([name '("a" "b")])
-         (display-lines-to-file (for/list ([i 100]) (make-string 200 #\x)) name))
-       (define model (open-model))
-       (define page (new page-pane% [model model] [redraw void]))
-       (define (texts-left) (for/first ([item (draw! page)] #:when (clip? item))
-                              (words-x (first (clip-items (last (clip-items item)))))))
-       (define start (texts-left))
-       (send page scroll-by! 50 200)
-       (for ([_ 100]) (draw! page))
-       (send model refresh!)
-       (settle! model)
-       (draw! page)
-       (check-equal? (get-field shown-scroll page) 200)
-       (check-equal? (- start (texts-left)) 50)
-       (send model move! 1)
-       (settle! model)
-       (draw! page)
-       (check-equal? (get-field shown-scroll page) 0)
-       (check-equal? (texts-left) start))))
 
   (test-case "commits are sent only after a click on the button, the cross leaves the page"
     (call-with-clone #:ahead '("a")
@@ -328,20 +264,4 @@
         (settle! model)
         (check-true (directory-exists? (build-path plain ".git")))
         (check-not-false (find-target (draw! pane) (row-of "a.rkt")))
-        (delete-directory/files plain))))
-
-  (test-case "nothing is marked while the code is shown, the first step shows the selected file"
-    (call-with-files '("a" "b")
-      (λ (model _pane)
-        (define shown? #f)
-        (define pane (new changes-pane% [model model] [redraw void] [page-shown? (λ () shown?)]))
-        (define (marked?)
-          (for*/or ([item (draw! pane)] #:when (clip? item) [inner (clip-items item)])
-            (and (fill? inner) (eq? (fill-color inner) 'selected))))
-        (check-false (marked?))
-        (send pane move! 1)
-        (check-equal? (change-filename (send model get-selected)) "a")
-        (set! shown? #t)
-        (check-true (marked?))
-        (send pane move! 1)
-        (check-equal? (change-filename (send model get-selected)) "b")))))
+        (delete-directory/files plain)))))

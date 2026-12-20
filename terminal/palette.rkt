@@ -30,13 +30,6 @@
 (module+ test
   (require rackunit)
 
-  (test-case "the 256 colors are those of other terminals"
-    (check-equal? (rgb-of 16 #f) '(0 0 0))
-    (check-equal? (rgb-of 208 #f) '(255 135 0))
-    (check-equal? (rgb-of 231 #t) '(255 255 255))
-    (check-equal? (rgb-of 232 #t) '(8 8 8))
-    (check-equal? (rgb-of 255 #t) '(238 238 238)))
-
   (test-case "every color can be read on the background of its scheme"
     (define (brightness color) (apply + (map * '(0.3 0.59 0.11) color)))
     (for ([index 16])

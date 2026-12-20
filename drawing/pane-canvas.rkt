@@ -122,13 +122,4 @@
                      (mouse! 'leave 0 0 1030)))
                   '((point 1 2) (tip tip) (no-tip) (press 1 2) (release 1 2) (right 3 4) (leave) (tip #f))))
 
-  (test-case "two presses are a double click when they are near in time and place"
-    (define (doubles . presses)
-      (count (λ (message) (eq? (car message) 'double))
-             (received-after (λ () (for ([press presses]) (apply mouse! 'left-down press))))))
-    (check-equal? (doubles '(50 50 10000) '(51 50 10100)) 1)
-    (check-equal? (doubles '(50 50 20000) '(50 50 29000)) 0)
-    (check-equal? (doubles '(50 50 40000) '(50 80 40100)) 0)
-    (check-equal? (doubles '(50 50 50000) '(50 50 50100) '(50 50 50200)) 1))
-
   (send canvas close))

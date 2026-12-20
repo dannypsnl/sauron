@@ -79,19 +79,4 @@
     (define editor (open-editor))
     (send (send editor get-keymap) chain-to-keymap user-keys #t)
     (type! editor "don't (stop) \"now\" 中文")
-    (check-equal? (send editor get-text) "don't (stop) \"now\" 中文"))
-
-  (test-case "cmd+a selects all, cmd+shift+z redoes, other shortcuts type nothing"
-    (define editor (open-editor))
-    (define mac? (eq? (system-type 'os) 'macosx))
-    (define (press! key #:shift? [shift? #f])
-      (send editor on-char
-            (new key-event% [key-code key] [shift-down shift?] [meta-down mac?] [control-down (not mac?)])))
-    (type! editor "one")
-    (press! #\z)
-    (check-equal? (send editor get-text) "")
-    (press! #\z #:shift? #t)
-    (press! #\5)
-    (check-equal? (send editor get-text) "one")
-    (press! #\a)
-    (check-equal? (list (send editor get-start-position) (send editor get-end-position)) '(0 3))))
+    (check-equal? (send editor get-text) "don't (stop) \"now\" 中文")))

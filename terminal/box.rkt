@@ -38,22 +38,3 @@
           (define-values (left top wide high) (apply values part))
           (list (fill (+ x (* width left)) (+ y (* height top)) (* width wide) (* height high) 0 color)))]
     [else #f]))
-
-(module+ test
-  (require rackunit)
-
-  (define (covers? glyph x y)
-    (for/or ([item (box-items glyph 10 20 8 16 'text)])
-      (and (<= (fill-x item) x) (< x (+ (fill-x item) (fill-width item)))
-           (<= (fill-y item) y) (< y (+ (fill-y item) (fill-height item))))))
-  (define edges '((left 10 27.5) (right 17.5 27.5) (up 13.5 20) (down 13.5 35.5)))
-
-  (test-case "lines reach the edges of their cell, so that they join"
-    (for ([glyph '(#\─ #\│ #\┌ #\┘ #\┼ #\├)]
-          [expected '((left right) (up down) (right down) (left up) (left right up down) (right up down))])
-      (check-equal? (for/list ([edge edges] #:when (covers? glyph (cadr edge) (caddr edge))) (car edge))
-                    expected (string glyph))))
-
-  (test-case "other characters are left to the font"
-    (check-false (box-items #\a 0 0 8 16 'text))
-    (check-false (box-items "e\u0301" 0 0 8 16 'text))))

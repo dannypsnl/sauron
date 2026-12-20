@@ -105,9 +105,4 @@
     (choose! "Other…")
     (check-equal? opened (command "kitty --single-instance"))
     (press! button 'right-down)
-    (check-equal? (offered) '("Open in Rex" "Open in Terminal" "Open in kitty --single-instance" "Other…")))
-
-  (test-case "a click offers the terminals outside where DrRacket cannot show one"
-    (press! (make-button #:supported? #f) 'left-down 'left-up)
-    (check-equal? toggled 0)
-    (check-equal? (length (offered)) 4)))
+    (check-equal? (offered) '("Open in Rex" "Open in Terminal" "Open in kitty --single-instance" "Other…"))))

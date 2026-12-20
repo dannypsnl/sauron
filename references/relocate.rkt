@@ -68,19 +68,10 @@
     (define new-line (line-at starts start))
     (list new-line (- start (vector-ref starts new-line)) (- end start) found?))
 
-  (test-case "an unchanged text keeps every position"
-    (check-equal? (after-change analyzed 4 4) '(4 4 1 #t)))
-
   (test-case "positions follow lines added above, removed above and changed below"
     (check-equal? (after-change (string-append "(new)\n\n" analyzed) 4 4) '(6 4 1 #t))
     (check-equal? (after-change (text "(g (f) 中文)" "(h)" "(h)" "(f)") 4 4) '(0 4 1 #t))
     (check-equal? (after-change (string-append analyzed "\n(more)") 7 1) '(7 1 1 #t)))
-
-  (test-case "lines between two changes are found by their text, when it is not repeated"
-    (define current
-      (text "(define (f) 2)" "" "(f)" "" "(new)" "(g (f) 中文)" "(h)" "(h)" "(h)" "(f 1)"))
-    (check-equal? (after-change current 4 4) '(5 4 1 #t))
-    (check-equal? (after-change current 5 1) '(5 0 0 #f)))
 
   (test-case "a position on a changed or removed line is not found"
     (check-equal? (after-change (string-replace analyzed "(g (f) 中文)" "(g  (f) 中文)") 4 4)

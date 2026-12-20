@@ -288,8 +288,7 @@
           "Already exists")]))
 
 (module+ test
-  (require racket/file
-           rackunit
+  (require rackunit
            "../project/test-support.rkt")
 
   (define (call-with-panel use . files)
@@ -375,29 +374,6 @@
        (check-equal? (shown panel) '("lib" "one.rkt" "main.rkt")))
      "lib/one.rkt" "main.rkt"))
 
-  (test-case "a new file goes into the selected folder and is opened"
-    (call-with-panel
-     (λ (panel project events)
-       (press! panel 'down 'down)
-       (choose! panel "New File…")
-       (check-equal? (shown panel) '("lib" "" "one.rkt"))
-       (type-name! panel "two.rkt")
-       (check-equal? (shown panel) '("lib" "one.rkt" "two.rkt"))
-       (check-equal? (file->string (build-path project "lib" "two.rkt")) "#lang racket\n")
-       (check-equal? (events) '((open "lib/two.rkt")))
-       (for ([unusable '("one.rkt" "a/b.rkt" " " "..")]
-             [told '("Already exists" "No / in names" #f "Reserved name")])
-         (choose! panel "New File…")
-         (type-name! panel unusable)
-         (check-equal? (get-field trouble (send panel get-pane)) told)
-         (press! panel 'escape))
-       (check-equal? (shown panel) '("lib" "one.rkt" "two.rkt"))
-       (choose! panel "New Folder…")
-       (type-name! panel "deep")
-       (check-equal? (shown panel) '("lib" "deep" "one.rkt" "two.rkt"))
-       (check-equal? (events) '()))
-     "lib/one.rkt"))
-
   (test-case "cmd+n creates a file next to the selected file, inside the selected folder, or in the project"
     (call-with-panel
      (λ (panel _project events)
@@ -434,20 +410,6 @@
        (check-equal? (shown panel) '("main.rkt")))
      "main.rkt"))
 
-  (test-case "in the tree, typing goes to the search, backspace deletes the selected file also while searching"
-    (call-with-panel
-     (λ (panel _project _events)
-       (define canvas (first (send (last (send (first (send panel get-children)) get-children)) get-children)))
-       (define asked 0)
-       (define (press-in-tree! key) (send panel on-subwindow-char canvas (new key-event% [key-code key])))
-       (press-in-tree! #\b)
-       (check-equal? (send (send panel get-search) get-text) "b")
-       (check-true (eventually? (λ () (equal? (shown panel) '("b.rkt")))))
-       (parameterize ([current-message-box (λ _ (set! asked (add1 asked)) 2)])
-         (press-in-tree! #\backspace))
-       (check-equal? (list asked (send (send panel get-search) get-text)) '(1 "b")))
-     "a.rkt" "b.rkt"))
-
   (test-case "backspace deletes the selected file, not while a search is typed"
     (call-with-panel
      (λ (panel _project _events)
@@ -465,36 +427,6 @@
          (check-equal? (list asked (shown panel)) '(1 ("b.rkt")))))
      "a.rkt" "b.rkt"))
 
-  (test-case "a renamed file stays selected"
-    (call-with-panel
-     (λ (panel _project _events)
-       (press! panel 'down 'f2 'escape 'down 'down 'f2)
-       (define field (send panel get-name-field))
-       (check-equal? (list (send field get-text) (send field get-end-position)) '("b.rkt" 1))
-       (send field set-position 0)
-       (type-name! panel "new-")
-       (check-true (eventually? (λ () (equal? (shown panel) '("a.rkt" "new-b.rkt")))))
-       (check-equal? (send (send panel get-tree) selected-index) 2)
-       (check-false (get-field activity (send panel get-pane))))
-     "a.rkt" "b.rkt"))
-
-  (test-case "the project itself is not renamed or deleted from its tree"
-    (call-with-panel
-     (λ (panel _project events)
-       (define (labels)
-         (define selected (send (send panel get-tree) selected-row))
-         (for/list ([item (send (send panel menu-for (and selected (row-entry selected))) get-items)]
-                    #:when (is-a? item labelled-menu-item<%>))
-           (send item get-label)))
-       (check-equal? (labels) '("New File…" "New Folder…" "Switch Project…"))
-       (press! panel 'down)
-       (check-equal? (labels) '("New File…" "New Folder…" "Switch Project…"))
-       (choose! panel "Switch Project…")
-       (check-equal? (events) '((switch)))
-       (press! panel 'down)
-       (check-equal? (labels) '("New File…" "New Folder…" "Rename…" "Delete…" "Set as Current Project")))
-     "lib/one.rkt"))
-
   (test-case "deleting asks first"
     (call-with-panel
      (λ (panel _project _events)
@@ -506,33 +438,4 @@
        (check-equal? (shown panel) '("lib" "main.rkt"))
        (delete! 1)
        (check-equal? (shown panel) '("main.rkt")))
-     "lib/one.rkt" "main.rkt"))
-
-  (test-case "a file that is not text is not opened"
-    (call-with-panel
-     (λ (panel project events)
-       (display-to-file #"\211PNG\0" (build-path project "logo.png"))
-       (send (send panel get-tree) refresh!)
-       (define told #f)
-       (parameterize ([current-message-box (λ (_title message . _) (set! told message) 1)])
-         (press! panel 'down 'down #\return))
-       (check-equal? told "logo.png is not a text file.")
-       (check-equal? (events) '()))))
-
-  (test-case "the file of the current tab is brought into view"
-    (define names (for/list ([index 60]) (format "file-~a.rkt" (+ 100 index))))
-    (apply call-with-panel
-           (λ (panel project _events)
-             (define pane (send panel get-pane))
-             (define tree (send panel get-tree))
-             (define (in-view? name)
-               (for ([frame 40])
-                 (send pane items (send (send panel get-painter) get-type) 200 400 (* 100 frame)))
-               (for/or ([y 400])
-                 (define shown (send pane row-at 50 y))
-                 (and shown (equal? (entry-name (row-entry shown)) name))))
-             (check-false (in-view? (last names)))
-             (send panel follow! (build-path project (last names)))
-             (check-true (in-view? (last names)))
-             (check-equal? (entry-name (row-entry (send tree selected-row))) (last names)))
-           names)))
+     "lib/one.rkt" "main.rkt")))

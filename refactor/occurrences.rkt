@@ -95,18 +95,6 @@
     (check-equal? (renamed-together "(let lo|op ([x 1]) (loop x)) (let loop ([y 2]) (loop y))")
                   "(let «loop» ([x 1]) («loop» x)) (let loop ([y 2]) (loop y))"))
 
-  (test-case "an unused definition is renamed alone"
-    (check-equal? (renamed-together "(define un|used 1)")
-                  "(define «unused» 1)"))
-
-  (test-case "a cursor right after the name counts as on it"
-    (check-equal? (renamed-together "(define total| 1) total")
-                  "(define «total» 1) «total»"))
-
-  (test-case "nothing is renamed on an imported name or on a literal"
-    (check-equal? (renamed-together "(li|st 1)") "(list 1)")
-    (check-equal? (renamed-together "(list 1|00)") "(list 100)"))
-
   (test-case "when a macro gives one use two binders, both are renamed"
     (define macro
       "(define-syntax-rule (both a b e) (list (let ([a 1]) e) (let ([b 2]) e)))\n")

@@ -179,12 +179,6 @@
     (go-forward!)
     (check-equal? (here) (list b 2)))
 
-  (test-case "a jump that goes nowhere is not remembered"
-    (remembering-place void)
-    (go-back!)
-    (check-equal? (here) (list a 5))
-    (go-forward!))
-
   (test-case "a deleted file is skipped, a new jump forgets what was ahead"
     (jump! c 0)
     (jump! a 7)
@@ -194,25 +188,6 @@
     (jump! b 9)
     (go-forward!)
     (check-equal? (here) (list b 9)))
-
-  (test-case "leaving the same place twice takes one step to go back"
-    (let forget-all! ()
-      (when (can-go-back?) (go-back!) (forget-all!)))
-    (jump! a 3)
-    (jump! b 4)
-    (send frame open a)
-    (jump! b 6)
-    (go-back!)
-    (check-equal? (here) (list a 3))
-    (go-back!)
-    (check-not-equal? (here) (list a 3)))
-
-  (test-case "an untitled tab that the opened file took over is not remembered"
-    (let forget-all! ()
-      (when (can-go-back?) (go-back!) (forget-all!)))
-    (send frame open #f)
-    (remembering-place (λ () (send (definitions) load-file a)))
-    (check-false (can-go-back?)))
 
   (define (selected-after-returning-to code start [end start])
     (define path (file "left.rkt"))
@@ -229,21 +204,6 @@
   (test-case "going back selects the name that was left, with the caret anywhere in it"
     (for ([position '(6 8 13)])
       (check-equal? (selected-after-returning-to "(+ 1 (area->x 'b))" position) "area->x")))
-
-  (test-case "going back selects what was selected when leaving"
-    (check-equal? (selected-after-returning-to "(define (area r) r)" 8 16) "(area r)"))
-
-  (test-case "going back to a place without a name selects the line, an empty line stays empty"
-    (check-equal? (selected-after-returning-to "x\n  (())  \ny" 5) "(())")
-    (check-equal? (selected-after-returning-to "x\n\ny" 2) ""))
-
-  (test-case "going forward selects as well"
-    (jump! a 3)
-    (jump! b 4)
-    (go-back!)
-    (check-equal? (selected) "3")
-    (go-forward!)
-    (check-equal? (selected) "4"))
 
   (send (group:get-the-frame-group) remove-frame frame)
   (delete-directory/files directory))

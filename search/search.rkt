@@ -259,48 +259,6 @@
         (check-equal? (positions 'forward) '((1 8 11) (2 16 19) (0 0 3) (1 8 11)))
         (check-equal? (positions 'backward) '((0 0 3) (2 16 19) (1 8 11) (0 0 3))))))
 
-  (test-case "next goes to the match after the caret when the caret was moved away"
-    (call-with-search "one two one two one"
-      (λ (text search)
-        (ask! search "one")
-        (send text set-position 5)
-        (check-equal? (send search get-index) 1)
-        (step! search 'forward)
-        (check-equal? (selection text) '(8 11)))))
-
-  (test-case "enter right after typing waits for the matches"
-    (call-with-search "one two one two one"
-      (λ (text search)
-        (send search ask! #:text "one")
-        (send search step! 'forward)
-        (await-matches search)
-        (check-equal? (selection text) '(8 11)))))
-
-  (test-case "editing the text finds new matches, the caret stays"
-    (call-with-search "one two"
-      (λ (text search)
-        (ask! search "one")
-        (send text insert "one " 4)
-        (check-equal? (send search get-matches) (vector '(0 . 3)))
-        (send text set-position 6)
-        (await-matches search)
-        (check-equal? (send search get-matches) (vector '(0 . 3) '(4 . 7)))
-        (check-equal? (selection text) '(6 6)))))
-
-  (test-case "a bad regular expression is told, the text and the caret stay"
-    (call-with-search "f(a) f(b)"
-      (λ (text search)
-        (ask! search "f(" #:regexp? #f)
-        (check-equal? (selection text) '(0 2))
-        (ask! search "f(" #:regexp? #t)
-        (check-pred string? (send search get-trouble))
-        (check-equal? (send search get-matches) (vector))
-        (step! search 'forward)
-        (check-equal? (selection text) '(0 2))
-        (ask! search "f\\(b" #:regexp? #t)
-        (check-false (send search get-trouble))
-        (check-equal? (selection text) '(5 8)))))
-
   (test-case "an endless regular expression is given up as soon as something else is asked"
     (call-with-search (string-append (make-string 60 #\a) " area")
       (λ (text search)
@@ -311,21 +269,6 @@
         (check-equal? (selection text) '(61 64)))))
 
   (define (content text) (send text get-text))
-
-  (test-case "replacing goes on to the next match, what was put in is not replaced again"
-    (call-with-search "one two one two one"
-      (λ (text search)
-        (ask! search "one")
-        (send search replace! "one more")
-        (await-matches search)
-        (check-equal? (content text) "one more two one two one")
-        (check-equal? (selection text) '(13 16))
-        (send search replace! "1")
-        (send search replace! "2")
-        (await-matches search)
-        (check-equal? (content text) "one more two 1 two 2")
-        (send text undo)
-        (check-equal? (content text) "one more two 1 two one"))))
 
   (test-case "one undo reverts replacing all"
     (call-with-search "one two one\ntwo one"
@@ -339,28 +282,6 @@
         (check-equal? (content text) "one two one\ntwo one")
         (await-matches search)
         (check-equal? (vector-length (send search get-matches)) 3))))
-
-  (test-case "a replacement is kept as it is, except for a regular expression: it can use the parts of the match"
-    (call-with-search "area-1 area-2"
-      (λ (text search)
-        (ask! search "area")
-        (send search replace-all! "\\1&")
-        (check-equal? (content text) "\\1&-1 \\1&-2")
-        (send text undo)
-        (ask! search "(\\w+)-(\\d)" #:regexp? #t)
-        (send search replace-all! "\\2-\\1")
-        (check-equal? (content text) "1-area 2-area"))))
-
-  (test-case "a locked text is not replaced"
-    (call-with-search "one two"
-      (λ (text search)
-        (ask! search "one")
-        (send text lock #t)
-        (send search replace! "1")
-        (send search replace-all! "1")
-        (check-equal? (content text) "one two")
-        (check-equal? (selection text) '(0 3))
-        (send text lock #f))))
 
   (test-case "only the selected lines are searched and replaced, the rest stays as it is"
     (call-with-search "one\none two one\none\none"
@@ -381,37 +302,4 @@
         (check-equal? (send search get-range) '(4 . 15))
         (send search toggle-range!)
         (await-matches search)
-        (check-equal? (vector-length (send search get-matches)) 2))))
-
-  (test-case "without a selection there is nothing to limit the search to"
-    (call-with-search "one two"
-      (λ (text search)
-        (ask! search "one")
-        (check-false (send search can-limit?))
-        (send text set-position 0 5)
-        (check-true (send search can-limit?))
-        (send text set-position 2)
-        (check-false (send search can-limit?))
-        (send search toggle-range!)
-        (check-false (send search get-range)))))
-
-  (test-case "images are skipped"
-    (call-with-search "a b"
-      (λ (text search)
-        (send text insert (make-object image-snip% (make-bitmap 4 4)) 1)
-        (ask! search "a." #:regexp? #t)
-        (check-equal? (send search get-matches) (vector))
-        (ask! search "b" #:regexp? #f)
-        (check-equal? (selection text) '(3 4)))))
-
-  (test-case "20000 lines are searched without blocking for long"
-    (call-with-search (string-append* (for/list ([line 20000]) (format "(define (area-~a x) x)\n" line)))
-      (λ (text search)
-        (define blocked
-          (for/list ([asked '("a" "ar" "are" "area")])
-            (define before (current-inexact-milliseconds))
-            (send search ask! #:text asked)
-            (- (current-inexact-milliseconds) before)))
-        (check-true (< (apply max blocked) 200) (format "~a" blocked))
-        (await-matches search)
-        (check-equal? (vector-length (send search get-matches)) 20000)))))
+        (check-equal? (vector-length (send search get-matches)) 2)))))

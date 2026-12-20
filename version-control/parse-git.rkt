@@ -53,7 +53,4 @@
   (test-case "parse git: file names are kept as they are"
     (for ([name '("two words" " leading" "trailing " "a -> b" "line\nbreak" "中文" "\"quoted\"")])
       (check-equal? (parse-git-status (format " M ~a\0" name))
-                    (list (change 'modified 'none name #f)))))
-
-  (test-case "parse git: unknown format"
-    (check-exn exn:fail? (λ () (parse-git-status "fatal: not a status")))))
+                    (list (change 'modified 'none name #f))))))

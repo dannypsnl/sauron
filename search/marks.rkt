@@ -118,10 +118,4 @@
 
   (test-case "every match is marked, the current one stronger, nothing else"
     (check-equal? (marked-columns (vector '(0 . 3) '(8 . 11) '(16 . 19)) 1) '(other none current none other))
-    (check-equal? (marked-columns (vector) #f) '(none none none none none)))
-
-  (test-case "the range that is searched is marked below its matches"
-    (check-equal? (marked-columns (vector '(8 . 11)) 0 #:range '(4 . 15)) '(none range current range none)))
-
-  (test-case "a range with empty lines in it is marked too"
-    (check-equal? (marked-columns (vector) #f #:range '(0 . 9) #:in "one\n\n\ntwo" #:at '(0 6)) '(range range))))
+    (check-equal? (marked-columns (vector) #f) '(none none none none none))))

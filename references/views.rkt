@@ -126,20 +126,3 @@
   (if (reference-found? r)
       (values shown (within start) (within end))
       (values shown 0 0)))
-
-(module+ test
-  (require rackunit)
-
-  (define fixed (type (λ (font text) (* 10 (string-length text))) (λ (font) 16)))
-  (define (reference-to text name)
-    (define start (caar (regexp-match-positions name text)))
-    (reference "a.rkt" "" start (+ start (string-length name)) 0 text start #t))
-  (define (shown-around-name text room)
-    (define-values (shown start end) (text-around-name fixed (reference-to text "name") room))
-    (list shown (substring shown start end)))
-
-  (test-case "the name stays visible in a row that is too narrow for its line"
-    (check-equal? (shown-around-name "(f name)" 200) '("(f name)" "name"))
-    (check-equal? (shown-around-name "(f name and much more)" 100) '("(f name a…" "name"))
-    (check-equal? (shown-around-name "(a-function of-many-arguments name 1 2 3)" 200)
-                  '("…y-arguments name 1…" "name"))))

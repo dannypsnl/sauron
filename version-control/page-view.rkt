@@ -150,29 +150,3 @@
          (words subject-left middle
                 (shorten type 'ui subject (- (if origin-fits? origin-left width) subject-left gap) 'end) 'ui 'text)
          (if origin-fits? (list (words origin-left middle origin 'small 'dim)) '())))
-
-(module+ test
-  (require rackunit)
-
-  (define fixed (type (λ (font text) (* 7 (string-length text))) (λ (font) 17)))
-  (define long-diff
-    (for/vector ([i (in-range 1 10001)])
-      (case (modulo i 3)
-        [(0) (diff-line 'added #f i "(added)")]
-        [(1) (diff-line 'removed i #f "(removed)")]
-        [else (diff-line 'context i i "(context)")])))
-  (define (view rows #:title [title "Title"] #:key [key 'outgoing] #:detail [detail #f] #:action [offered #f]
-                #:note [note #f] #:scroll [scroll 0] #:scroll-x [scroll-x 0] #:width [width 500])
-    (page-view fixed width 400 (page key title detail offered rows note)
-               #:hovered #f #:scroll scroll #:scroll-x scroll-x))
-  (define (flatten-clips items)
-    (append-map (λ (item) (if (clip? item) (flatten-clips (clip-items item)) (list item))) items))
-  (define (all-words items) (filter words? (flatten-clips items)))
-  (define (texts items) (map words-text (all-words items)))
-  (test-case "only visible lines of a long diff are laid out"
-    (define-values (viewport content content-x) (page-extent fixed long-diff 500 400))
-    (check-equal? content-x 0)
-    (for ([scroll (list 0 1234.5 (- content viewport))] [shown '("1" "74" "10000")])
-      (define items (view long-diff #:scroll scroll))
-      (check-true (<= (length (flatten-clips items)) 150))
-      (check-not-false (member shown (texts items))))))

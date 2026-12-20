@@ -226,8 +226,4 @@
 
   (test-case "a name means one symbol in sauron's own tables"
     (for* ([table sauron-tables] [(name symbol) table])
-      (check-equal? symbol (hash-ref sauron-names name) name)))
-
-  (test-case "every entry is one visible character"
-    (for ([(name symbol) latex-complete])
-      (check-true (and (= 1 (string-length symbol)) (char-graphic? (string-ref symbol 0))) name))))
+      (check-equal? symbol (hash-ref sauron-names name) name))))

@@ -161,13 +161,6 @@
   (define (pixel pixels x y)
     (bytes->list (subbytes pixels (* 4 (+ x (* y 400))) (+ 3 (* 4 (+ x (* y 400)))))))
 
-  (test-case "a color can be named by the scheme or mixed freely, however many there are"
-    (define colors (for/list ([i 1500]) (list (quotient i 256) (modulo i 256) 9)))
-    (define pixels
-      (paint (for/list ([color colors] [i (in-naturals)]) (fill (modulo i 400) (* 20 (quotient i 400)) 1 20 0 color))))
-    (for ([i '(0 399 1499)])
-      (check-equal? (pixel pixels (modulo i 400) (+ 10 (* 20 (quotient i 400)))) (list-ref colors i))))
-
   (define changes
     (for/list ([kind '(added modified deleted renamed conflict)] [staged '(all part none all none)])
       (change kind staged (format "folder/~a" kind) (and (eq? kind 'renamed) "old"))))

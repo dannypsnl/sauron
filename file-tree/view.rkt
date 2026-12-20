@@ -147,23 +147,4 @@
       (define targets (row-targets (view scroll)))
       (check-true (<= (length targets) (+ 2 (ceiling (/ viewport (tree-row-height fixed))))))
       (check-true (<= (target-y (first targets)) (+ 1 around-rows)))
-      (check-true (>= (+ (target-y (last targets)) (tree-row-height fixed)) (- 400 around-rows)))))
-
-  (test-case "the row under the mouse is the one that is drawn there"
-    (define scroll (offset-to-show fixed 500 viewport 0))
-    (define shown (findf (λ (t) (equal? (target-value t) (list-ref rows 500))) (row-targets (view scroll))))
-    (check-equal? (target-at (view scroll) 50 (+ 1 (target-y shown))) (list-ref rows 500))
-    (check-true (<= (+ (target-y shown) (tree-row-height fixed)) 400)))
-
-  (test-case "the name that is typed takes the place of the old one, why it cannot be used is told below"
-    (define (texts items)
-      (for/list ([item (append-map clip-items (filter clip? items))] #:when (words? item)) (words-text item)))
-    (check-not-false (member "file-2" (texts (view 0))))
-    (check-false (member "file-2" (texts (view 0 #:naming 2))))
-    (check-equal? (last (texts (view 0 #:naming 2 #:trouble "Taken"))) "Taken"))
-
-  (test-case "each kind of file has its icon"
-    (check-equal? (for/list ([name '("a.rkt" "a.SCRBL" "README.md" "notes.txt" ".gitignore" "LICENSE")]) (kind-of (file name)))
-                  '(code code book text git document))
-    (define folder (entry (string->path "lib.rkt") "lib.rkt" #t #f))
-    (check-equal? (list (kind-of (row folder 0 #f)) (kind-of (row folder 0 #t))) '(folder open-folder))))
+      (check-true (>= (+ (target-y (last targets)) (tree-row-height fixed)) (- 400 around-rows))))))

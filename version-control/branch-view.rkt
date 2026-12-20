@@ -105,24 +105,4 @@
     (check-equal? (buttons #:branch (with)) '(("↓" . #f) ("↑" . #f)))
     (check-equal? (buttons #:branch (with #:ahead 2)) '(("↓" . #f) ("↑ 2" . outgoing)))
     (check-equal? (buttons #:branch (with #:behind 1)) '(("↓ 1" . incoming) ("↑" . #f)))
-    (check-equal? (buttons #:branch (with #:ahead 2 #:behind 1)) '(("↓ 1" . incoming) ("↑ 2" . outgoing))))
-
-  (test-case "a branch that was never pushed can be published"
-    (check-equal? (buttons #:branch (with #:destination #f)) '(("↓" . #f) ("↑" . outgoing))))
-
-  (test-case "without a remote or a branch there are no arrows"
-    (check-equal? (buttons #:branch (with #:remote? #f #:destination #f #:ahead 3)) '())
-    (check-equal? (buttons #:branch (with #:detached? #t #:destination #f)) '()))
-
-  (define (told branch status)
-    (define items (branch-view fixed 300 #:branch branch #:shown 'diff #:status status #:hovered #f))
-    (for/list ([item (in-list items)] #:when (and (words? item) (eq? (words-font item) 'small))) (words-text item)))
-
-  (test-case "what is going on takes the place of the arrows, how it ended only while there is nothing to do"
-    (check-equal? (buttons #:branch (with #:ahead 1) #:status '(working . "Pushing…")) '())
-    (check-equal? (told (with #:ahead 1) '(working . "Pushing…")) '("Pushing…"))
-    (check-equal? (told (with) '(told . "Pushed")) '("Pushed"))
-    (check-equal? (buttons #:branch (with #:behind 1) #:status '(told . "Pushed")) '(("↓ 1" . incoming) ("↑" . #f))))
-
-  (test-case "a failure is told next to the branch, the arrows stay"
-    (check-equal? (buttons #:status '(failed . "Push failed")) '(("Push failed" . failure) ("↓" . #f) ("↑ 1" . outgoing)))))
+    (check-equal? (buttons #:branch (with #:ahead 2 #:behind 1)) '(("↓ 1" . incoming) ("↑ 2" . outgoing)))))

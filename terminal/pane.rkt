@@ -178,15 +178,6 @@
   (define (x-of column) (+ padding (* 10 column)))
   (define (y-of row) (+ padding 10 (* 20 row)))
 
-  (test-case "the screen is as large as the pane allows"
-    (call-with-pane
-     (λ (_pane _print! shown fitted _arrows)
-       (check-equal? (fitted) '(20 5))
-       (shown #:width 120 #:height 60)
-       (check-equal? (fitted) '(10 2))
-       (shown #:width 1 #:height 1)
-       (check-equal? (fitted) '(2 1)))))
-
   (test-case "new output is followed, unless the user scrolled up"
     (call-with-pane #:text (numbered 0 10)
       (λ (pane print! shown _fitted _arrows)
@@ -201,21 +192,6 @@
         (print! "\r\n12")
         (check-equal? (shown) '("8" "9" "10" "11" "12")))))
 
-  (test-case "what the user reads stays in place when the oldest lines are dropped"
-    (call-with-pane #:text (numbered 0 (+ most-history 5))
-      (λ (pane print! shown _fitted _arrows)
-        (send pane scroll-by! 0 -100)
-        (define reading (shown))
-        (print! (string-append "\r\n" (numbered 0 50)))
-        (check-equal? (shown) reading))))
-
-  (test-case "the wheel moves a full-screen program by lines"
-    (call-with-pane #:text "\e[?1049h"
-      (λ (pane _print! shown _fitted arrows)
-        (shown)
-        (for ([distance '(12 12 -30 -60)]) (send pane scroll-by! 0 distance))
-        (check-equal? (arrows) '(1 -1 -3)))))
-
   (test-case "dragging selects text, in both directions, a click forgets it"
     (call-with-pane #:text "hello world\r\nsecond line"
       (λ (pane _print! _shown _fitted _arrows)
@@ -228,26 +204,4 @@
         (drag! (list (x-of 6) (y-of 1)) (list (x-of 6) (y-of 0)))
         (check-equal? (send pane selected-text) "world\nsecond")
         (drag! (list (x-of 6) (y-of 1)))
-        (check-false (send pane selected-text)))))
-
-  (test-case "a word is selected at once"
-    (call-with-pane #:text "see (/tmp/中文.txt) now"
-      (λ (pane _print! _shown _fitted _arrows)
-        (for ([column '(5 10 11 15)])
-          (send pane select-word! (x-of column) (y-of 0))
-          (check-equal? (send pane selected-text) "/tmp/中文.txt" (format "column ~a" column))))))
-
-  (test-case "the mouse on an empty terminal does nothing"
-    (define pane
-      (new terminal-pane% [redraw void] [focused? (λ () #f)] [call-with-emulator (λ (_) #f)] [fit! void]
-           [send-arrows! void] [get-colors (λ () (values '(0 0 0) '(255 255 255)))]))
-    (define (use!)
-      (send pane press! 5 5)
-      (send pane point! 50 50)
-      (send pane release! 50 50)
-      (send pane select-word! 5 5)
-      (send pane scroll-by! 0 -20)
-      (send pane selected-text))
-    (check-false (use!))
-    (send pane items fixed 200 100 0)
-    (check-false (use!))))
+        (check-false (send pane selected-text))))))

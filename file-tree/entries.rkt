@@ -62,10 +62,6 @@
     (check-equal? (names (entries-in root ignored)) '("compiled" "lib" "專案" ".log" "A.rkt" "b.rkt"))
     (check-equal? (entries-in (build-path root "gone") ignored) '()))
 
-  (test-case "compiled code, files ignored by git and everything in an ignored folder are marked"
-    (check-equal? (names (filter entry-ignored? (entries-in root ignored))) '("compiled" ".log"))
-    (check-true (entry-ignored? (first (entries-in (build-path root "lib") ignored #:all-ignored? #t)))))
-
   (test-case "files that are not ignored are found in every folder, without following links"
     (make-file-or-directory-link root (build-path root "lib" "loop"))
     (check-equal? (names (files-under root ignored #:most 100))

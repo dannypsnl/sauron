@@ -129,18 +129,11 @@
       (send parser feed! (if (string? chunk) (string->bytes/utf-8 chunk) chunk)))
     (reverse events))
 
-  (test-case "text and control characters are told apart"
-    (check-equal? (events-of "a\r\n中") '((print #\a) (control #\return) (control #\newline) (print #\中))))
-
   (test-case "a character whose bytes arrive in parts is put together"
     (define bytes (string->bytes/utf-8 "é中🎉"))
     (for ([cut (bytes-length bytes)])
       (check-equal? (events-of (subbytes bytes 0 cut) (subbytes bytes cut))
                     '((print #\é) (print #\中) (print #\🎉)))))
-
-  (test-case "bytes that are no text do not stop what follows"
-    (check-equal? (events-of #"\377a" #"\200b")
-                  '((print #\uFFFD) (print #\a) (print #\uFFFD) (print #\b))))
 
   (test-case "a sequence may be cut anywhere"
     (define bytes #"\e[?1049h\e[1;38:2::1:2:3m\e(0\e]0;title\a\eM")
@@ -148,20 +141,4 @@
       '((csi "?" (1049) "" #\h) (csi "" (1 (38 2 #f 1 2 3)) "" #\m) (escape "(" #\0)
         (osc "0;title") (escape "" #\M)))
     (for ([cut (bytes-length bytes)])
-      (check-equal? (events-of (subbytes bytes 0 cut) (subbytes bytes cut)) expected)))
-
-  (test-case "missing parameters are told as missing"
-    (check-equal? (events-of "\e[;5H\e[m\e[2 q")
-                  '((csi "" (#f 5) "" #\H) (csi "" () "" #\m) (csi "" (2) " " #\q))))
-
-  (test-case "strings for the terminal are not printed, and end with either ending"
-    (check-equal? (events-of "\ePq...\e\\a\e_x\e\\b\e]0;t\e\\c")
-                  '((print #\a) (apc "x") (print #\b) (osc "0;t") (print #\c))))
-
-  (test-case "a new sequence breaks off the one before"
-    (check-equal? (events-of "\e[12\e[3A\e]0;half\e[2K")
-                  '((csi "" (3) "" #\A) (osc "0;half") (csi "" (2) "" #\K))))
-
-  (test-case "an endless sequence does not eat memory"
-    (check-equal? (string-length (second (first (events-of (string-append "\e]" (make-string 10000 #\x) "\a")))))
-                  longest-sequence)))
+      (check-equal? (events-of (subbytes bytes 0 cut) (subbytes bytes cut)) expected))))

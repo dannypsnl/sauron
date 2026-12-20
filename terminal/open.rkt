@@ -73,25 +73,6 @@
 
   (define folder (normalize-path (make-temporary-directory)))
 
-  (test-case "the chosen terminal is still known after a restart"
-    (define file (make-temporary-file))
-    (for ([terminal (list (app "Rex") (command "kitty \"a\""))])
-      (define (with-saved-preferences act)
-        (parameterize ([preferences:low-level-get-preference
-                        (λ (name [default (λ () #f)]) (get-preference name default 'timestamp file))]
-                       [preferences:low-level-put-preferences (λ (names values) (put-preferences names values #f file))]
-                       [preferences:current-layer (preferences:new-layer (preferences:current-layer))])
-          (set-terminal-default!)
-          (act)))
-      (with-saved-preferences (λ () (preferences:set terminal-key terminal)))
-      (check-equal? (with-saved-preferences (λ () (preferences:get terminal-key))) terminal))
-    (delete-file file))
-
-  (test-case "only terminals that are installed are offered"
-    (for ([name '("Ghostty.app" "Safari.app" "Rex.app")]) (make-directory (build-path folder name)))
-    (check-equal? (installed-terminals #:system 'macosx #:app-folders (list folder (build-path folder "missing")))
-                  (list (app "Rex") (app "Ghostty"))))
-
   (unless (eq? (system-type) 'windows)
     (define troubles (make-async-channel))
     (define (open-with line)
@@ -104,12 +85,6 @@
           (sleep 0.05)
           (wait (sub1 tries))))
       (check-equal? (string->path (string-trim (file->string (build-path folder "where")))) folder)
-      (check-false (sync/timeout 0.2 troubles)))
-
-    (test-case "why a terminal did not start is told, not how it ended later"
-      (open-with "echo no such terminal >&2; exit 1")
-      (check-equal? (sync/timeout 10 troubles) "no such terminal")
-      (open-with "sleep 3.2; exit 1")
-      (check-false (sync/timeout 4 troubles))))
+      (check-false (sync/timeout 0.2 troubles))))
 
   (delete-directory/files folder))

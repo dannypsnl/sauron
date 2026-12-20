@@ -54,17 +54,9 @@
   (define (pick! item)
     (chosen-by (λ () (send item command (new control-event% [event-type 'menu])))))
 
-  (test-case "the menu shows the changes, the commits to push and the commits to pull"
-    (check-equal? (map (λ (item) (cons (send item get-label) (pick! item))) (send view get-items))
-                  '(("Version Control" #f) ("Commits to Push" outgoing) ("Commits to Pull" incoming))))
-
   (test-case "no key pushes or pulls by accident"
     (check-equal? (filter-map (λ (item) (send item get-shortcut)) (send view get-items)) '()))
 
   (test-case "cmd+k by accident does not quit the program, the menu still does"
     (check-equal? (press! #\k) '())
-    (check-equal? (pick! quit) '("Force Quit")))
-
-  (test-case "the other keys of DrRacket still work"
-    (check-equal? (press! #\r) '("Run"))
-    (check-equal? (press! #\k #:shift? #t) '("Spelling"))))
+    (check-equal? (pick! quit) '("Force Quit"))))

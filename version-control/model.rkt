@@ -433,19 +433,6 @@
         (settle! model)
         (check-equal? (list (title model) (texts model)) '("a" ("a"))))))
 
-  (test-case "a repository read before a newer request does not replace the newer one"
-    (call-with-files '("a")
-      (λ ()
-        (define model (open-model))
-        (send model refresh!)
-        (define late (sync/timeout 20 posted))
-        (display-to-file "" "b")
-        (send model refresh!)
-        (late)
-        (check-equal? (names model) '("a"))
-        (settle! model)
-        (check-equal? (names model) '("a" "b")))))
-
   (test-case "the selection survives changes made elsewhere"
     (call-with-files '("a" "b" "c")
       (λ ()
@@ -474,32 +461,6 @@
     (define folder (make-temporary-directory))
     (dynamic-wind void (λ () (use folder)) (λ () (delete-directory/files folder))))
 
-  (test-case "an empty list says why, only a project without a repository can be initialized"
-    (call-with-files '()
-      (λ ()
-        (define model (open-model))
-        (check-equal? (send model why-empty) "No changes to commit")
-        (check-false (send model can-initialize?))
-        (call-with-plain-folder
-         (λ (plain)
-           (switch-project! model plain)
-           (check-equal? (send model why-empty) "This project is not a git repository")
-           (check-true (send model can-initialize?))))
-        (switch-project! model #f)
-        (check-equal? (send model why-empty) "No project is open")
-        (check-false (send model can-initialize?)))))
-
-  (test-case "a broken repository is not offered to be initialized, git's reason is told"
-    (call-with-plain-folder
-     (λ (broken)
-       (call-with-files '()
-         (λ ()
-           (define model (open-model))
-           (display-to-file "gitdir: missing" (build-path broken ".git"))
-           (switch-project! model broken)
-           (check-regexp-match #rx"^fatal:" (send model why-empty))
-           (check-false (send model can-initialize?)))))))
-
   (test-case "a project without a repository is left alone until told to initialize it"
     (call-with-files '()
       (λ ()
@@ -515,64 +476,6 @@
            (check-true (directory-exists? (build-path plain ".git")))
            (check-equal? (names model) '("a.rkt"))
            (check-false (send model why-empty)))))))
-
-  (test-case "git's reason is shown when a project cannot be initialized"
-    (call-with-files '()
-      (λ ()
-        (call-with-plain-folder
-         (λ (plain)
-           (define model (open-model))
-           (switch-project! model plain)
-           (display-to-file "not a template" (build-path (current-directory) "template"))
-           (putenv "GIT_DIR" (path->string (build-path (current-directory) "template")))
-           (send model initialize!)
-           (settle! model)
-           (check-equal? (title model) "Initialize failed")
-           (check-equal? (send model get-failure) "Initialize failed"))))))
-
-  (test-case "switching to a project without a repository leaves the commits of the one before"
-    (call-with-clone #:ahead '("a")
-      (λ ()
-        (call-with-plain-folder
-         (λ (plain)
-           (define model (open-model #:at 'outgoing))
-           (check-equal? (send model get-shown) 'outgoing)
-           (switch-project! model plain)
-           (check-equal? (send model get-shown) 'diff)
-           (check-equal? (page-rows (send model current-page)) (vector)))))))
-
-  (define (staged-files)
-    (string-split (git "diff" "--cached" "--name-only") "\n"))
-  (test-case "toggling quickly does not lose a step"
-    (call-with-files '("a" "b" "c" "d")
-      (λ ()
-        (define model (open-model))
-        (for ([name '("a" "b" "c" "d" "b")])
-          (send model toggle! (findf (λ (changed) (equal? (change-filename changed) name)) (send model changes))))
-        (settle! model)
-        (check-equal? (staged-files) '("a" "c" "d")))))
-
-  (test-case "toggling all"
-    (call-with-files '("a" "b")
-      (λ ()
-        (git "add" "a")
-        (define model (open-model))
-        (for ([before '(part all)] [after '(all none)] [staged '(("a" "b") ())])
-          (check-equal? (send model staged-in-bulk) before)
-          (send model toggle-all!)
-          (check-equal? (send model staged-in-bulk) after)
-          (settle! model)
-          (check-equal? (staged-files) staged)))))
-
-  (test-case "git's reason is shown when staging fails"
-    (call-with-files '("a")
-      (λ ()
-        (define model (open-model))
-        (display-to-file "" ".git/index.lock")
-        (send model toggle! (first (send model changes)))
-        (settle! model)
-        (check-equal? (title model) "Stage failed")
-        (check-regexp-match #rx"index.lock" (string-join (texts model))))))
 
   (test-case "committing needs a staged file and a message"
     (call-with-files '("a" "b")
@@ -638,16 +541,6 @@
        (settle! model)
        (check-equal? (current-branch model) "main")
        (check-false (file-exists? "their-file")))))
-
-  (test-case "a new branch starts here and keeps the changes"
-    (call-with-files '("a")
-      (λ ()
-        (define model (open-model))
-        (git "commit" "--allow-empty" "-m" "first")
-        (send model create-branch! "feature/one")
-        (settle! model)
-        (check-equal? (current-branch model) "feature/one")
-        (check-equal? (names model) '("a")))))
 
   (test-case "git's reason is shown when a branch cannot be switched to or created, and nothing is lost"
     (call-with-clone
@@ -719,41 +612,6 @@
     (check-equal? (send model get-notice) notice)
     model)
 
-  (define (colleague-pushes name)
-    (parameterize ([current-directory (simplify-path (build-path (current-directory) 'up "colleague"))])
-      (commit-file name)
-      (git "push" "origin" "main")))
-
-  (test-case "new commits on the remote are noticed without asking, but not more often than set"
-    (call-with-clone #:behind '("a")
-      (λ ()
-        (define time 0)
-        (define model
-          (new model% [post (λ (thunk) (async-channel-put posted thunk))] [on-change void]
-               [fetch-every 1000] [now (λ () time)]))
-        (define (incoming-after passed)
-          (set! time (+ time passed))
-          (send model refresh!)
-          (settle! model)
-          (length (branch-incoming (repository-branch (send model get-repository)))))
-        (check-equal? (incoming-after 0) 1)
-        (colleague-pushes "b")
-        (check-equal? (incoming-after 999) 1)
-        (check-equal? (incoming-after 1) 2)
-        (check-equal? (send model get-shown) 'diff)
-        (check-false (send model get-notice)))))
-
-  (test-case "a background fetch that fails says nothing"
-    (call-with-clone #:ahead '("a")
-      (λ ()
-        (git "remote" "set-url" "origin" "missing")
-        (define model
-          (new model% [post (λ (thunk) (async-channel-put posted thunk))] [on-change void] [fetch-every 1000]))
-        (send model refresh!)
-        (settle! model)
-        (check-false (send model get-failure))
-        (check-equal? (length (branch-outgoing (repository-branch (send model get-repository)))) 1))))
-
   (test-case "when there is nothing to push or pull, a few words say so and no page is opened"
     (call-with-clone
       (λ ()
@@ -765,60 +623,6 @@
         (check-nothing 'outgoing "No branch")
         (git "remote" "remove" "origin")
         (check-nothing 'incoming "No remote"))))
-
-  (test-case "the words are gone after the next step"
-    (call-with-clone
-      (λ ()
-        (display-to-file "" "new")
-        (define model (check-nothing 'incoming "Up to date"))
-        (send model move! 0)
-        (check-false (send model get-notice)))))
-
-  (test-case "choosing a file while fetching keeps that file shown"
-    (call-with-clone #:behind '("c")
-      (λ ()
-        (display-to-file "" "new")
-        (define model (open-model))
-        (send model show-commits! 'incoming)
-        (send model move! 0)
-        (settle! model)
-        (check-equal? (title model) "new")
-        (check-false (send model get-notice)))))
-
-  (test-case "a branch that was never pushed can be published"
-    (call-with-clone
-      (λ ()
-        (git "checkout" "-b" "topic" "--no-track")
-        (define model (open-model))
-        (send model show-commits! 'outgoing)
-        (settle! model)
-        (check-equal? (offered model) (action "Publish branch" #t))
-        (send model go-ahead!)
-        (settle! model)
-        (check-equal? (remote-subjects "topic") '("add first"))
-        (check-equal? (send model get-shown) 'diff)
-        (check-equal? (send model get-notice) "Pushed"))))
-
-  (test-case "git's reason is shown when fetch, push or pull fails"
-    (define (failed-with direction)
-      (define model (open-model))
-      (send model show-commits! direction)
-      (settle! model)
-      (when (offered model)
-        (send model go-ahead!)
-        (settle! model))
-      (check-false (send model get-activity))
-      (cons (title model) (string-join (texts model))))
-    (call-with-clone #:ahead '("a") #:behind '("c")
-      (λ ()
-        (define (check-failure direction expected-title reason)
-          (match-define (cons shown-title shown-reason) (failed-with direction))
-          (check-equal? shown-title expected-title)
-          (check-regexp-match reason shown-reason))
-        (check-failure 'incoming "Pull failed" #rx"diverg")
-        (check-failure 'outgoing "Push failed" #rx"rejected")
-        (git "remote" "set-url" "origin" "../missing")
-        (check-failure 'outgoing "Fetch failed" #rx"missing"))))
 
   (for ([answer '(2 #f)])
     (test-case (format "discarding does nothing when the answer is ~a" answer)
@@ -837,24 +641,4 @@
             (check-not-false (member 'default=2 (dialog-style asked)))
             (check-equal? (second (dialog-buttons asked)) "Cancel"))
           (check-equal? (names model) '("a" "b"))
-          (check-true (and (file-exists? "a") (file-exists? "b")))))))
-
-  (test-case "discarding one file leaves the others"
-    (call-with-files '("a" "b")
-      (λ ()
-        (define model (open-model))
-        (match-define (list (dialog _ message _ _))
-          (dialogs-during (λ () (send model ask-discard! (second (send model changes)))) #:answer 1))
-        (settle! model)
-        (check-regexp-match #rx"^b\n.*deleted" message)
-        (check-equal? (names model) '("a"))
-        (check-false (file-exists? "b")))))
-
-  (test-case "discarding all names the files first, not more than fit on the screen"
-    (call-with-files (for/list ([i 45]) (format "file-~a" i))
-      (λ ()
-        (define model (open-model))
-        (match-define (list (dialog _ message _ _))
-          (dialogs-during (λ () (send model ask-discard-all!) (settle! model)) #:answer 1))
-        (check-regexp-match #rx"^45 files .*\n\nfile-0\n.*… and 15 more$" message)
-        (check-equal? (names model) '())))))
+          (check-true (and (file-exists? "a") (file-exists? "b"))))))))

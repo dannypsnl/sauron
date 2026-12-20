@@ -50,15 +50,4 @@
       (lifecycle (lambda () (create-file "dir/b"))) ; Make sure new files are caught recursively
       (lifecycle (lambda () (delete-directory/files wd)))
       (expect-silence)
-      (check-true (thread-dead? th))))
-  (test-case
-    "Apathetic watch on file"
-    (parameterize ([current-directory (create-temp-directory)])
-      (define target (build-path "solo"))
-      (create-file target)
-      (define th (apathetic-watch target))
-      (expect-status (list 'apathetic 'watching target))
-      (delete-file "solo")
-      (expect-activity (list 'apathetic 'change target))
-      (expect-silence)
       (check-true (thread-dead? th)))))

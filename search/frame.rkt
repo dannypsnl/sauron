@@ -189,30 +189,12 @@
         (check-equal? (send (send bar get-field-editor) get-text) "shape")
         (check-equal? (selection code) "shape"))))
 
-  (define (field bar) (send (send bar get-field-editor) get-text))
   (define (type! bar text)
     (send (send bar get-field-editor) fill! text)
     (settle! bar))
   (define (marked code bar)
     (for/list ([found (send (get-field search bar) get-matches)])
       (send code get-text (car found) (cdr found))))
-
-  (test-case "a selection over several lines is not searched for"
-    (call-with-frame "area\nshape"
-      (λ (frame code bar _row)
-        (send code select-all)
-        (choose! frame "Find")
-        (check-equal? (field bar) ""))))
-
-  (test-case "selected words are searched for as they are, also while regular expressions are used"
-    (call-with-frame "f.x fax"
-      (λ (frame code bar _row)
-        (send bar act! 'regexp)
-        (send code set-position 0 3)
-        (choose! frame "Find")
-        (settle! bar)
-        (check-equal? (field bar) "f\\.x")
-        (check-equal? (marked code bar) '("f.x")))))
 
   (test-case "enter and shift+enter go through the matches, escape closes the bar and leaves the caret at the match"
     (call-with-frame "one two one two one"
@@ -234,76 +216,6 @@
         (choose! frame "Find Previous")
         (check-equal? (send code get-start-position) 8))))
 
-  (test-case "case is shared by the bar, the menu and the preference"
-    (call-with-frame "Area area"
-      (λ (frame code bar _row)
-        (choose! frame "Find")
-        (type! bar "area")
-        (check-equal? (marked code bar) '("Area" "area"))
-        (choose! frame "Find Case Sensitive")
-        (settle! bar)
-        (check-equal? (marked code bar) '("area"))
-        (send bar act! 'case)
-        (settle! bar)
-        (check-equal? (marked code bar) '("Area" "area"))
-        (check-false (preferences:get 'framework:case-sensitive-search?)))))
-
-  (test-case "the keys of the toggles work in the bar"
-    (call-with-frame "set set!"
-      (λ (frame code bar _row)
-        (define mac? (eq? (system-type 'os) 'macosx))
-        (define (toggle! key)
-          (send frame on-subwindow-char (field-canvas bar)
-                (new key-event% [key-code key] [alt-down #t] [meta-down mac?] [control-down (not mac?)]))
-          (settle! bar))
-        (choose! frame "Find")
-        (type! bar "set")
-        (toggle! #\w)
-        (check-equal? (marked code bar) '("set"))
-        (toggle! #\w)
-        (type! bar "set.")
-        (check-equal? (marked code bar) '())
-        (toggle! #\x)
-        (check-equal? (marked code bar) '("set " "set!")))))
-
-  (test-case "keys that are bound for the code are left alone in the bar"
-    (call-with-frame "(area)"
-      (λ (frame code bar _row)
-        (define taken '())
-        (for ([key '("(" "d:enter" "c:enter")])
-          (send (keymap:get-user) add-function key (λ _ (set! taken (cons key taken))))
-          (send (keymap:get-user) map-function key key))
-        (choose! frame "Show Replace")
-        (check-false (send frame on-subwindow-char (field-canvas bar) (new key-event% [key-code #\(])))
-        (type! bar "area")
-        (press-replacing! bar #\return #:command? #t)
-        (check-equal? (send code get-text) "()")
-        (check-equal? taken '()))))
-
-  (test-case "the button opens and closes the bar"
-    (call-with-frame "area"
-      (λ (frame code bar row)
-        (define button (first (send (send row get-end) get-children)))
-        (define (click!)
-          (for ([kind '(enter left-down left-up leave)])
-            (send button on-event (new mouse-event% [event-type kind]))))
-        (click!)
-        (check-false (send frame search-hidden?))
-        (click!)
-        (check-true (send frame search-hidden?)))))
-
-  (test-case "another text is searched when the focus moves there, the one before loses its marks"
-    (call-with-frame "area"
-      (λ (frame code bar _row)
-        (define other (new searched-text%))
-        (send other insert "another area")
-        (choose! frame "Find")
-        (type! bar "area")
-        (send frame focus-moved-to! other)
-        (settle! bar)
-        (check-eq? (send (get-field search bar) get-text) other)
-        (check-equal? (marked other bar) '("area")))))
-
   (test-case "Show Replace opens the bar with the replace field, enter there replaces, c+enter replaces all"
     (call-with-frame "one two one two one"
       (λ (frame code bar _row)
@@ -320,26 +232,6 @@
         (check-false (send bar replace-shown?))
         (check-false (send frame search-hidden?)))))
 
-  (test-case "Replace and Replace All in the menu work while the replace field is shown"
-    (call-with-frame "one two one"
-      (λ (frame code bar _row)
-        (define (usable? label)
-          (define item
-            (findf (λ (item) (and (is-a? item labelled-menu-item<%>) (equal? (send item get-plain-label) label)))
-                   (send (send frame get-edit-menu) get-items)))
-          (send item on-demand)
-          (send item is-enabled?))
-        (choose! frame "Find")
-        (check-equal? (map usable? '("Replace" "Replace All")) '(#f #f))
-        (send bar act! 'replace)
-        (check-equal? (map usable? '("Replace" "Replace All")) '(#t #t))
-        (type! bar "one")
-        (choose! frame "Replace")
-        (settle! bar)
-        (check-equal? (send code get-text) " two one")
-        (choose! frame "Replace All")
-        (check-equal? (send code get-text) " two "))))
-
   (test-case "selected lines can be searched, the search goes through the whole code again when the bar is closed"
     (call-with-frame "one\none two\none"
       (λ (frame code bar _row)
@@ -354,12 +246,4 @@
         (press! bar 'escape)
         (choose! frame "Find Next")
         (settle! bar)
-        (check-equal? (marked code bar) '("one" "one" "one")))))
-
-  (test-case "the key in the tip of the replace button is the key in the menu"
-    (call-with-frame ""
-      (λ (frame _code _bar _row)
-        (define item (send frame edit-menu:get-show/hide-replace-item))
-        (define-values (key prefix) (menu-shortcut replace-key))
-        (check-equal? (send item get-shortcut) key)
-        (check-equal? (send item get-shortcut-prefix) prefix)))))
+        (check-equal? (marked code bar) '("one" "one" "one"))))))

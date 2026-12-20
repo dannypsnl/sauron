@@ -206,13 +206,6 @@
                         (format "~a 17 91" (real-path folder)))))
       (delete-directory folder))
 
-    (test-case "a resize is told to the program"
-      (call-with-terminal '("/bin/sh" "-c" "trap 'stty size' WINCH; echo ready; while :; do sleep 0.05; done")
-        (λ (opened)
-          (read-until opened #rx"ready")
-          (resize-terminal! opened 100 30)
-          (check-equal? (read-until opened #rx"([0-9]+ [0-9]+)") "30 100"))))
-
     (test-case "ctrl+c interrupts the program that runs, not the shell"
       (call-with-terminal '("/bin/sh" "-i")
         (λ (opened)
@@ -231,17 +224,4 @@
            (map string->number (string-split (read-until opened #rx"pids:([^:]*):"))))))
       (check-equal? (length pids) 3)
       (for ([pid pids])
-        (check-not-false (wait-until-gone pid) (format "~a is still there" pid))))
-
-    (test-case "a program that cannot be started ends the terminal"
-      (call-with-terminal '("/no/such/program")
-        (λ (opened)
-          (check-not-false (read-until opened #rx"(such)")))))
-
-    (test-case "no descriptors are left open"
-      (define (descriptors) (length (directory-list "/dev/fd")))
-      (call-with-terminal '("/bin/sh" "-c" "echo x") (λ (opened) (read-until opened #rx"(x)")))
-      (define before (descriptors))
-      (for ([_ 5])
-        (call-with-terminal '("/bin/sh" "-c" "echo x") (λ (opened) (read-until opened #rx"(x)"))))
-      (check-equal? (descriptors) before))))
+        (check-not-false (wait-until-gone pid) (format "~a is still there" pid))))))

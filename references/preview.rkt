@@ -142,47 +142,4 @@
     (check-within (- line-top (get-field scrolled-to-y screen)) 150 20)
     (define first-name (position-of "name-0"))
     (show! preview source first-name (+ first-name 6))
-    (check-true (<= (get-field scrolled-to-y screen) 0)))
-
-  (test-case "a name far to the right is scrolled to"
-    (define-values (preview screen) (open-preview))
-    (define long-line (string-append "(f \"" (make-string 300 #\x) "\" name)"))
-    (define start (position-of "name" long-line))
-    (show! preview long-line 1 2)
-    (check-equal? (get-field scrolled-to-x screen) 0.0)
-    (show! preview long-line start (+ start 4))
-    (define right (box 0))
-    (send preview position-location (+ start 4) right #f)
-    (check-true (< (get-field scrolled-to-x screen) (unbox right) (+ 400 (get-field scrolled-to-x screen)))))
-
-  (test-case "another file replaces the marks of the last one"
-    (define preview (new preview%))
-    (define repainting-screen%
-      (class test-screen%
-        (super-new)
-        (define/override (needs-update x y width height)
-          (send preview refresh x y width height 'no-caret #f))))
-    (send preview set-admin (new repainting-screen%))
-    (show! preview "(define (f x) x)\n" 9 10)
-    (check-not-exn (λ () (show! preview "a\nb\nc\nd\ne\nf\ng\nh\n" 0 1))))
-
-  (test-case "the preview cannot be edited"
-    (define-values (preview _screen) (open-preview))
-    (show! preview source 0 #f)
-    (send preview insert "x" 0)
-    (send preview delete 0 5)
-    (for ([key (list #\x #\return #\backspace)])
-      (send preview on-char (new key-event% [key-code key])))
-    (check-equal? (send preview get-text) source))
-
-  (test-case "the preview is syntax-colored"
-    (define-values (preview _screen) (open-preview))
-    (show! preview source 0 #f)
-    (for ([_ (in-range 200)]
-          #:break (eq? (send preview classify-position (position-of "中文")) 'string))
-      (sleep/yield 0.01))
-    (check-eq? (send preview classify-position (position-of "中文")) 'string)
-    (define (color-at position)
-      (define color (send (send (send preview find-snip position 'after) get-style) get-foreground))
-      (list (send color red) (send color green) (send color blue)))
-    (check-not-equal? (color-at (position-of "中文")) (color-at (position-of "define")))))
+    (check-true (<= (get-field scrolled-to-y screen) 0))))

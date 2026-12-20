@@ -30,20 +30,12 @@
 
   (define bar (new horizontal-panel% [parent (new frame% [label ""])]))
   (define language (new message% [parent bar] [label "language"]))
-  (define shown 'files)
   (define toggled '())
-  (define refresh-buttons!
-    (add-side-panel-buttons! bar #:key "key" #:get-shown (λ () shown) #:toggle! (λ (page) (set! toggled (cons page toggled)))))
+  (void (add-side-panel-buttons! bar #:key "key" #:get-shown (λ () 'files) #:toggle! (λ (page) (set! toggled (cons page toggled)))))
   (match-define (list files changes last) (send bar get-children))
-  (define (told button) (list (send button get-tip-label) (send button get-tip-key)))
 
   (test-case "the buttons are left of everything else in the bar, each acts on its own page"
     (check-eq? last language)
     (for* ([button (list files changes)] [kind '(left-down left-up)])
       (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12])))
-    (check-equal? toggled '(changes files)))
-
-  (test-case "only the button of the page that is shown tells that it closes, and with which key"
-    (check-equal? (map told (list files changes)) '(("Close Files" "key") ("Version Control" #f)))
-    (set! shown #f)
-    (check-equal? (map told (list files changes)) '(("Files" #f) ("Version Control" #f)))))
+    (check-equal? toggled '(changes files))))

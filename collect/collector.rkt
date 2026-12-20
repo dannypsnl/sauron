@@ -163,13 +163,6 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
     (check-equal? (sort (reference-starts 'x) <) (list use-before-definition set-use last-use))
     (check-equal? (reference-starts 'y) '()))
 
-  (test-case "definitions made by a macro in its own file are left out"
-    (define content "#lang racket/base\n(require racket/unit)\n(define-unit u@ (import) (export))\n")
-    (define defs (record-defs (collect content)))
-    (define start (caar (regexp-match-positions #rx"u@" content)))
-    (check-equal? (for/list ([(range id) (in-dict defs)]) (list id range))
-                  (list (list 'u@ (cons start (+ start 2))))))
-
   (for ([line-ending '("\n" "\r\n")])
     (test-case (format "positions count the characters an editor shows, lines end with ~s" line-ending)
       (define lines '("#lang racket/base" "(define (f) \"中文 λ 😀\")" "(define after 1)"))

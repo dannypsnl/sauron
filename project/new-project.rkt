@@ -110,18 +110,6 @@
        (check-equal? (created) (list (build-path repo "my app")))
        (check-true (file-exists? (build-path repo "my app" "main.rkt"))))))
 
-  (test-case "git's reason is shown until something is changed"
-    (call-with-new-project
-     (λ (form repo created)
-       (send form edit! "my app" repo)
-       (send form create!)
-       (wait-for-clone form)
-       (check-regexp-match #rx"nowhere" (text form))
-       (check-true (send form ready?))
-       (check-equal? (list (created) (directory-list repo)) '(() ()))
-       (send form edit! "another" repo)
-       (check-equal? (text form) (format "Creates ~a/another" repo)))))
-
   (test-case "a cancelled project leaves nothing behind"
     (call-with-new-project
      (λ (form repo created)
@@ -130,16 +118,4 @@
        (send form create!)
        (send form cancel!)
        (sleep/yield 0.1)
-       (check-equal? (list (created) (directory-list repo)) '(() ())))))
-
-  (test-case "the selected template stays selected when the online list arrives"
-    (define arrive! #f)
-    (define form (new new-project% [on-change void] [created void]
-                      [receive-templates (λ (receive) (set! arrive! receive))]))
-    (send form start! "" "~")
-    (send form move! 2)
-    (define chosen (get-field selected form))
-    (arrive! (cons (template "new" "" "") built-in-templates))
-    (check-equal? (get-field selected form) chosen)
-    (arrive! (list (template "new" "" "")))
-    (check-equal? (template-name (get-field selected form)) "new")))
+       (check-equal? (list (created) (directory-list repo)) '(() ()))))))

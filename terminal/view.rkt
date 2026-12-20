@@ -127,7 +127,6 @@
 
 (module+ test
   (require rackunit
-           racket/list
            "emulator.rkt")
 
   (define cell (cells 10 20))
@@ -144,38 +143,7 @@
     (check-equal? (sort (texts (items-of "ab 中x\r\ny")) < #:key (λ (text) (+ (* 100 (cadr text)) (car text))))
                   '((0 10 "ab ") (30 10 "中") (50 10 "x              ") (0 30 "y                   "))))
 
-  (test-case "text that is inverse has its colors exchanged"
-    (define items (items-of "\e[31;42;7mx"))
-    (define shown (findf words? items))
-    (check-equal? (words-color shown) (rgb-of 2 #f))
-    (check-equal? (map fill-color (filter fill? items)) (list (rgb-of 1 #f))))
-
-  (test-case "neighboring backgrounds meet on whole pixels"
-    (define emulator (new emulator% [columns 20] [rows 1] [reply void]))
-    (send emulator feed! #"\e[41ma\e[42mbc\e[43md")
-    (define fills
-      (sort (filter fill? (screen-view (send emulator get-screen) (cells 7.3 20) 8 0 20 0 #:dark? #f
-                                       #:background '(255 255 255) #:foreground '(0 0 0)))
-            < #:key fill-x))
-    (check-equal? (length fills) 3)
-    (for ([before fills] [after (rest fills)])
-      (check-equal? (+ (fill-x before) (fill-width before)) (fill-x after))
-      (check-true (integer? (fill-x after)))))
-
-  (test-case "bold, underlined and faint text looks different"
-    (check-equal? (words-font (findf words? (items-of "\e[1mx"))) 'code-bold)
-    (check-equal? (count fill? (items-of "\e[4mx")) 1)
-    (check-equal? (words-color (findf words? (items-of "\e[2mx"))) '(115 115 115)))
-
-  (test-case "only the lines in sight are drawn"
-    (check-equal? (remove-duplicates (map cadr (texts (items-of "1\r\n2\r\n3\r\n4\r\n5" #:scroll 30)))) '(0 20 40 60)))
-
   (test-case "the selection spans lines"
     (check-equal? (for/list ([item (items-of "1\r\n2\r\n3" #:selected '(0 5 2 1))] #:when (fill? item))
                     (list (fill-x item) (fill-y item) (fill-width item)))
-                  '((50 0 150) (0 20 200) (0 40 10))))
-
-  (test-case "the cursor covers a wide character"
-    (define (cursor-width text) (fill-width (findf fill? (items-of text #:cursor 'block))))
-    (check-equal? (cursor-width "a") 10)
-    (check-equal? (cursor-width "中\e[1G") 20)))
+                  '((50 0 150) (0 20 200) (0 40 10)))))

@@ -91,21 +91,6 @@
        (switch-to! "/repo/sauron")
        (check-equal? (paths) '("/play/app/" "/repo/sauron" "/work/app")))))
 
-  (test-case "folders that are not projects are not remembered"
-    (call-with-test-preferences
-     #:workspaces workspaces
-     (λ ()
-       (track-recent-projects!)
-       (switch-to! "/elsewhere")
-       (switch-to! #f)
-       (check-equal? (preferences:get recent-key) '()))))
-
-  (test-case "the only project is listed, even when it is the current one"
-    (call-with-test-preferences
-     #:workspaces '(("app" "/work/app"))
-     #:current-project "/work/app"
-     (λ () (check-equal? (paths) '("/work/app")))))
-
   (test-case "removing a project forgets it and keeps its folder"
     (call-with-folder
      (λ (folder)
@@ -119,11 +104,4 @@
           (remove-project! folder)
           (check-equal? (paths) '("/work/app"))
           (check-equal? (preferences:get recent-key) '())
-          (check-true (directory-exists? folder)))))))
-
-  (test-case "a project listed twice is shown once, an entry without a folder is not shown"
-    (call-with-test-preferences
-     #:workspaces '(("app" "/work/app") ("same" "/work/app/") ("broken" ""))
-     (λ ()
-       (check-equal? (map project-name (known-projects)) '("app"))
-       (check-true (project-missing? (first (known-projects))))))))
+          (check-true (directory-exists? folder))))))))

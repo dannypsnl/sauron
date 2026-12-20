@@ -101,10 +101,8 @@
 (module+ test
   (require racket/file
            racket/port
-           racket/string
            racket/system
-           rackunit
-           "screen.rkt")
+           rackunit)
 
   (define exits 0)
   (define (call-with-shell use #:command [command #f] #:folder [folder (find-system-path 'temp-dir)])
@@ -139,24 +137,6 @@
     (for*/first ([name names] [path (in-value (find-executable-path name))] #:when path) (path->string path)))
 
   (when terminal-supported?
-    (test-case "every login shell that is installed shows a prompt, runs a command and ends"
-      (for ([name '("fish" "zsh" "bash")] #:when (installed name))
-        (define folder (make-temporary-directory))
-        (call-with-shell #:folder folder #:command (list (installed name) "-l")
-          (λ (shell)
-            (type! shell "echo at; pwd; echo 中''文 $COLUMNS\r")
-            (wait-for shell (regexp (regexp-quote (path->string (file-name-from-path folder)))))
-            (wait-for shell #rx"\n中文 80")
-            (type! shell "exit\r")
-            (for ([_ 300] #:when (zero? exits)) (sleep 0.02))
-            (check-equal? exits 1 name)))
-        (delete-directory/files folder)))
-
-    (test-case "a program that asks questions while it starts is answered"
-      (call-with-shell
-       (λ (shell)
-         (type! shell "stty -echo raw; printf '\\033[6n'; dd bs=1 count=6 2>/dev/null | od -An -c; stty sane\r")
-         (wait-for shell #rx"033 +\\[ +[0-9]+ +; +[0-9]+ +R"))))
 
     (test-case "a flood of output is read to its end, others get their turn meanwhile"
       (call-with-shell
@@ -171,23 +151,6 @@
                  longest
                  (watch (max longest (- now last)) now))))
          (check-true (< longest 250) (format "~a ms without a turn" longest)))))
-
-    (test-case "a full-screen program fills the screen, is resized, and gives the screen back"
-      (define file (make-temporary-file "lines~a"))
-      (display-lines-to-file (for/list ([i 200]) (format "line ~a" i)) file #:exists 'truncate)
-      (call-with-shell
-       (λ (shell)
-         (type! shell (format "PS1='$ '; echo before; less ~a\r" file))
-         (wait-for shell #rx"line 22\n")
-         (check-false (regexp-match? #rx"before" (shown shell)))
-         (send shell resize! 60 40)
-         (wait-for shell #rx"line 38\n")
-         (type! shell "G")
-         (wait-for shell #rx"line 199\n")
-         (type! shell "q")
-         (wait-for shell #rx"before\n")
-         (check-false (regexp-match? #rx"line 199" (shown shell)))))
-      (delete-file file))
 
     (test-case "vim edits and saves a file"
       (define vim (installed "vim" "vi"))

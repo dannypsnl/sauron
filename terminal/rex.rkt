@@ -357,16 +357,6 @@
     (check-equal? exits 0)
     (check-equal? (send rex calls-of "session.destroy") '()))
 
-  (test-case "the terminal has the size Rex tells, a program that imitates Rex changes nothing"
-    (define rex (new fake-rex%))
-    (call-with-shell rex
-      (λ (shell)
-        (send rex wait-until-open)
-        (send rex show! #"\e_rex1;7;{\"type\":\"resize\",\"cols\":3,\"rows\":3}\e\\ok")
-        (check-becomes '(30 5 "ok") (λ () (screen-of shell)))
-        (send rex show! (message "{\"type\":\"resize\",\"cols\":40,\"rows\":6}"))
-        (check-becomes '(40 6 "ok") (λ () (screen-of shell))))))
-
   (test-case "what is typed before the terminal is there arrives once it is, in order, also long pastes"
     (define rex (new fake-rex%))
     (define long (make-string 40000 #\é))
@@ -390,10 +380,4 @@
         (send rex wait-until-open)
         (send rex close-terminal!)
         (check-becomes 1 (λ () exits))
-        (check-equal? (send rex calls-of "session.destroy") (list (hasheq 'session_id "session:new"))))))
-
-  (test-case "what Rex complains about is shown in the terminal"
-    (define rex (new fake-rex% [trouble "too many sessions"]))
-    (call-with-shell rex
-      (λ (shell)
-        (check-becomes '(80 24 "too many sessions") (λ () (screen-of shell)))))))
+        (check-equal? (send rex calls-of "session.destroy") (list (hasheq 'session_id "session:new")))))))

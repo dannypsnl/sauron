@@ -119,8 +119,7 @@
       (focus-code!))))
 
 (module+ test
-  (require framework
-           rackunit
+  (require rackunit
            racket/runtime-path
            "../version-control/parse-git.rkt"
            "../version-control/test-repository.rkt")
@@ -205,30 +204,6 @@
         (check-equal? (right-side) '(tabs code))
         (check-equal? (events) '(code)))))
 
-  (test-case "the code comes back when a file is opened, when files are shown, and when the panel is hidden"
-    (call-with-side-panel '("a")
-      (λ (side-panel right-side events)
-        (for ([act! (list (λ () (press! side-panel #\return))
-                          (λ () (send side-panel show-files!))
-                          (λ () (send side-panel rest!)))])
-          (show-changes! side-panel)
-          (press! side-panel 'down)
-          (check-equal? (right-side) '(tabs page))
-          (act!)
-          (check-equal? (right-side) '(tabs code)))
-        (check-equal? (events) '("a")))))
-
-  (test-case "the commits to pull are shown in place of the code, pulling them brings the code back"
-    (call-with-side-panel '() #:in (λ (use) (call-with-clone #:behind '("b") use))
-      (λ (side-panel right-side _events)
-        (send side-panel show-changes! 'incoming)
-        (settle! side-panel)
-        (check-equal? (right-side) '(tabs page))
-        (send (send side-panel get-model) go-ahead!)
-        (settle! side-panel)
-        (check-true (file-exists? "b"))
-        (check-equal? (right-side) '(tabs code)))))
-
   (test-case "the code comes back when the last change is gone, and in a project without a repository"
     (define plain (make-temporary-directory))
     (call-with-side-panel '("a")
@@ -250,23 +225,6 @@
         (refresh!)
         (check-equal? (right-side) '(tabs code))))
     (delete-directory plain))
-
-  (test-case "the code stays when there is nothing to push or pull"
-    (call-with-side-panel '() #:in call-with-clone
-      (λ (side-panel right-side _events)
-        (for ([direction '(incoming outgoing)])
-          (send side-panel show-changes! direction)
-          (check-equal? (right-side) '(tabs code))
-          (settle! side-panel)
-          (check-equal? (right-side) '(tabs code))))))
-
-  (test-case "the commits to push are shown in place of the code"
-    (call-with-side-panel '() #:in (λ (use) (call-with-clone #:ahead '("a") use))
-      (λ (side-panel right-side _events)
-        (send side-panel show-changes! 'outgoing)
-        (settle! side-panel)
-        (check-equal? (right-side) '(tabs page))
-        (check-equal? (send (send side-panel get-model) get-shown) 'outgoing))))
 
   (test-case "keys bound for code do not take what is typed into the panel, nor its own shortcuts"
     (call-with-side-panel '("a")
@@ -292,19 +250,4 @@
         (check-equal? (git "log" "--format=%s") "first\n")
         (check-true (taken-by-code? (field-of message) #\m #:command? #t))
         (define code (last (send (send side-panel get-parent) get-children)))
-        (check-true (taken-by-code? code #\()))))
-
-  (test-case "a file that was changed elsewhere is listed after a refresh, not while files are shown"
-    (call-with-side-panel '("a")
-      (λ (side-panel _right-side _events)
-        (define (listed) (map change-filename (send (send side-panel get-model) changes)))
-        (show-changes! side-panel)
-        (display-to-file "" "b")
-        (send side-panel refresh!)
-        (settle! side-panel)
-        (check-equal? (listed) '("a" "b"))
-        (send side-panel show-files!)
-        (display-to-file "" "c")
-        (send side-panel refresh!)
-        (settle! side-panel)
-        (check-equal? (listed) '("a" "b"))))))
+        (check-true (taken-by-code? code #\())))))

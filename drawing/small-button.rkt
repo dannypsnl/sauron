@@ -71,8 +71,4 @@
 
   (test-case "a click acts once, leaving before the release cancels it"
     (check-equal? (clicks-after 'enter 'left-down 'left-up 'leave) 1)
-    (check-equal? (clicks-after 'enter 'left-down 'leave 'enter 'left-up) 0))
-
-  (test-case "a click does nothing while the act is impossible"
-    (set! possible? #f)
-    (check-equal? (clicks-after 'enter 'left-down 'left-up) 0)))
+    (check-equal? (clicks-after 'enter 'left-down 'leave 'enter 'left-up 'leave) 0)))

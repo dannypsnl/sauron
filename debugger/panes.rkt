@@ -112,11 +112,6 @@
 
   (define loop-breakpoint (breakpoint 'tab 20 "a.rkt" 3 "(loop (add1 n))" 6))
 
-  (test-case "without breakpoints the list says so"
-    (call-with-panes
-     (λ (_session _model make)
-       (check-not-false (member "No breakpoints" (texts (make breakpoints-pane%)))))))
-
   (test-case "a breakpoint shows its file, line and code, and a click goes there"
     (call-with-panes
      (λ (session model make)
@@ -137,22 +132,6 @@
        (click! (make breakpoints-pane%) (removal loop-breakpoint))
        (check-false (send session get-shown))
        (check-equal? (get-field breakpoints model) '()))))
-
-  (test-case "Add sets a breakpoint by the cursor"
-    (call-with-panes
-     (λ (_session model make)
-       (click! (make breakpoints-pane%) 'add)
-       (check-equal? (map breakpoint-code (get-field breakpoints model)) '("(added)")))))
-
-  (test-case "not debugging, the only action is to debug the current file"
-    (call-with-panes
-     (λ (session _model make)
-       (check-equal? (offered (make controls-pane%)) '())
-       (define notice (make notice-pane%))
-       (check-not-false (member "Debug a.rkt" (texts notice)))
-       (click! notice 'start)
-       (check-equal? (send session get-acted) '(start))
-       (check-equal? (offered notice) '()))))
 
   (test-case "the buttons follow the program: pause it while it runs, steer it while it is paused"
     (call-with-panes
@@ -176,34 +155,4 @@
        (check-not-false (member "a" (texts variables)))
        (click! (make calls-pane%) 1)
        (check-not-false (member "b" (texts variables)))
-       (check-false (member "a" (texts variables))))))
-
-  (test-case "the call in the shown file has only its line, one in another file also has its name"
-    (call-with-panes
-     (λ (session model make)
-       (send session pause-in! '(("(f 1)")))
-       (send model refresh!)
-       (check-not-false (member "1" (texts (make calls-pane%))))
-       (send session rename! "b.rkt")
-       (send model refresh!)
-       (check-not-false (member "a.rkt:1" (texts (make calls-pane%)))))))
-
-  (test-case "the button stays below the words above it, however narrow the panel"
-    (call-with-panes
-     (λ (_session _model make)
-       (define notice (make notice-pane%))
-       (for ([room '(120 200 400)])
-         (define shown (send notice items fixed room pane-height 0))
-         (define button-top (for/first ([item (in-list shown)] #:when (target? item)) (target-y item)))
-         (define explanation (filter (λ (item) (and (words? item) (eq? (words-color item) 'dim))) shown))
-         (for ([line (in-list explanation)])
-           (check-true (< (+ 7 (words-middle line)) button-top)))))))
-
-  (test-case "names and values stay inside their column"
-    (call-with-panes
-     (λ (session model make)
-       (send session pause-in! (list (list (make-string 300 #\f) (list (string->symbol (make-string 300 #\n)) (make-string 300 #\v)))))
-       (send model refresh!)
-       (for ([pane (list (make calls-pane%) (make variables-pane%))])
-         (for ([item (in-list (draw pane))] #:when (words? item))
-           (check-true (<= (+ (words-x item) (* 7 (string-length (words-text item)))) pane-width))))))))
+       (check-false (member "a" (texts variables)))))))

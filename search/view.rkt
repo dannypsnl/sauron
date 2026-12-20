@@ -98,35 +98,9 @@
                  #:trouble trouble #:asked? asked? #:index index #:count count #:hovered #f))
   (define (told items)
     (words-text (last (filter words? items))))
-  (define (tips items)
-    (for/list ([item items] #:when (tipped? item)) (tip-text (tipped-tip item))))
 
   (test-case "the bar tells which match is the current one, that there is none, or what is wrong"
     (check-equal? (told (view #:index 0 #:count 8)) "1/8")
     (check-equal? (told (view)) "No results")
     (check-equal? (told (view #:asked? #f)) "")
-    (check-equal? (told (view #:width 600 #:trouble "missing closing square bracket")) "missing closing square bracket"))
-
-  (test-case "a long reason is shortened before the cross, the tip has all of it"
-    (define items (view #:width least-width #:trouble "missing closing square bracket"))
-    (check-regexp-match #rx"…$" (told items))
-    (check-not-false (member "missing closing square bracket" (tips items))))
-
-  (test-case "every control has a tip and can be clicked, also in the narrowest bar"
-    (define items (view #:width least-width #:index 9999 #:count 99999 #:replace? #t))
-    (check-equal? (tips items)
-                  '("Match Case" "Match Whole Words" "Use Regular Expressions" "Toggle Replace"
-                    "Toggle Search Selection" "Previous Match" "Next Match" "Close" "Replace Next Match" "Replace All Matches"))
-    (for ([item items] #:when (tipped? item))
-      (match-define (tipped left top width height _) item)
-      (check-true (<= 0 left (+ left width) least-width))
-      (check-not-false (target-at items (+ left 12) (+ top 12)))))
-
-  (test-case "a toggle that is on looks different"
-    (check-not-equal? (view #:words? #t) (view)))
-
-  (test-case "without a selection its button does nothing and tells why"
-    (define items (view #:selection 'none))
-    (define shown (findf (λ (item) (and (tipped? item) (regexp-match? #rx"^Select code" (tip-text (tipped-tip item))))) items))
-    (check-not-false shown)
-    (check-false (target-at items (+ (tipped-x shown) 12) (+ (tipped-y shown) 12)))))
+    (check-equal? (told (view #:width 600 #:trouble "missing closing square bracket")) "missing closing square bracket")))

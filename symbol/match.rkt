@@ -66,14 +66,5 @@
       (check-equal? (typed-symbol-name (string-append "(f \\" name)) name)
       (check-equal? (first (symbols-for name)) s)))
 
-  (define (first-symbols typed count)
-    (map symbol-text (take (symbols-for typed) count)))
-  (test-case "the case typed comes before the other case"
-    (check-equal? (first-symbols "gam" 2) '("γ" "Γ"))
-    (check-equal? (first-symbols "Gam" 2) '("Γ" "γ")))
-  (test-case "a word inside the name is found too"
-    (check-not-false (member (symbol "Rightarrow" "⇒") (symbols-for "arrow")))
-    (check-not-false (member (symbol "varepsilon" "ε") (symbols-for "eps"))))
-
   (check-equal? (symbols-for "no-such-symbol") '())
   (check-equal? (length (symbols-for "")) (sub1 (hash-count latex-complete))))

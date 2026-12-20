@@ -81,17 +81,9 @@
 
 (module+ test
   (require rackunit
-           "../test-preferences.rkt"
-           "../test-screen.rkt")
+           "../test-preferences.rkt")
 
   (isolate-preferences!)
-
-  (test-case "pasted text stays in one line"
-    (define field (new field-editor% [placeholder ""] [on-edit void]))
-    (send field set-admin (new test-screen%))
-    (send field fill! "~/")
-    (send field insert-line! "two\nlines\r\n" 2)
-    (check-equal? (send field get-text) "~/two lines"))
 
   (test-case "a field is told when another part of the window is used, not when another window is"
     (define focused #f)

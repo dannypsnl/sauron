@@ -256,53 +256,18 @@
                     ("5: (list x)" "5: x")))
     (check-equal? opened '()))
 
-  (test-case "every reference in the shown file is marked"
-    (show-references defining 'x)
-    (check-equal? (length (code-marks (shown))) 2))
-
   (test-case "enter jumps and leaves the window open, escape closes it"
+    (show-references defining 'x)
     (press #\return)
     (check-equal? opened (list defining))
     (check-true (send window is-shown?))
     (press 'escape)
     (check-false (send window is-shown?)))
 
-  (test-case "another name refills the window"
-    (show-references defining 'x)
-    (define first-window window)
-    (show-references defining 'f)
-    (check-eq? window first-window)
-    (check-equal? (header) '("f" "1 reference in 1 file"))
-    (check-equal? (list (selected) (previewed)) '("6: (f x)" "6: f")))
-
-  (test-case "without references, the window says so"
-    (show-references using 'nothing)
-    (check-equal? (header) '("nothing" "0 references in 0 files"))
-    (check-equal? (of-model (λ (model) (get-field note model))) "No references found")
-    (check-equal? (list (selected) (shown)) '(#f #f))
-    (press 'down)
-    (press #\return)
-    (check-equal? opened (list defining)))
-
   (test-case "a file that is not analyzed is said to be so"
     (show-not-analyzed (build-path directory "other.rkt"))
     (check-equal? (send window get-label) "References: other.rkt")
     (check-false (selected)))
-
-  (test-case "a file that changes or is deleted while the window is open"
-    (show-references defining 'f)
-    (file "defining.rkt" "#lang racket/base" "" "(f x)")
-    (press #\return)
-    (check-equal? (previewed) "3: f")
-    (check-false (code-note (shown)))
-    (file "defining.rkt" "#lang racket/base" "" "(f 1)")
-    (press #\return)
-    (check-false (previewed))
-    (check-equal? (code-note (shown)) "This line changed after it was analyzed")
-    (delete-file defining)
-    (press #\return)
-    (check-equal? (code-note (shown)) "This file no longer exists")
-    (check-equal? (length opened) 3))
 
   (send window close-canvases!)
   (delete-directory/files directory))

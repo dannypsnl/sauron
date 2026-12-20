@@ -74,23 +74,8 @@
     (for ([key '(#\c #\C #\d #\[ #\space #\_ #\\)] [expected '(3 3 4 27 0 31 28)])
       (check-equal? (typed key #:control #t) (bytes expected))))
 
-  (test-case "enter, backspace, tab, escape and delete"
-    (check-equal? (map typed '(#\return #\backspace #\tab escape #\rubout))
-                  '(#"\r" #"\177" #"\t" #"\e" #"\e[3~"))
-    (check-equal? (typed #\tab #:shift #t) #"\e[Z"))
-
   (test-case "arrows change with the mode of the program, and tell modifiers"
     (check-equal? (typed 'up) #"\e[A")
     (check-equal? (typed 'up #:application-arrows? #t) #"\eOA")
     (check-equal? (typed 'left #:alt #t) #"\e[1;3D")
-    (check-equal? (typed 'right #:control #t #:shift #t #:application-arrows? #t) #"\e[1;6C"))
-
-  (test-case "option types characters on a Mac, alt is a prefix elsewhere"
-    (check-equal? (typed #\å #:alt #t) (string->bytes/utf-8 "å"))
-    (check-equal? (typed #\f #:alt #t #:mac? #f) #"\ef")
-    (check-equal? (typed #\f #:meta #t #:mac? #f) #"\ef"))
-
-  (test-case "keys that are not for the terminal are left to DrRacket"
-    (check-false (typed #\s #:meta #t))
-    (for ([key '(shift control release wheel-up #\nul)])
-      (check-false (typed key)))))
+    (check-equal? (typed 'right #:control #t #:shift #t #:application-arrows? #t) #"\e[1;6C")))

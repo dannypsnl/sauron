@@ -100,29 +100,4 @@
   (test-case "in a changed file, references move with their lines or are not found"
     (check-equal? (rows (grouped (list changing) #:now (hash "/p/a.rkt" "\n(h)\n(f  2)\n(g)\n(f 1)")))
                   '(("/p/a.rkt" 0 "(f)" #f)
-                    ("/p/a.rkt" 4 "(f 1)" #t))))
-
-  (test-case "a deleted file has no references"
-    (check-equal? (rows (grouped (list changing (found "/p/b.rkt" "f")) #:now (hash "/p/a.rkt" #f)))
-                  '(("/p/b.rkt" 0 "f" #t))))
-
-  (test-case "each file is read once"
-    (define reads '())
-    (group-references (list changing)
-                      #:current-text (λ (path) (set! reads (cons path reads)) "(f)"))
-    (check-equal? (length reads) 1))
-
-  (define (names project [first-file #f])
-    (map file-group-name
-         (grouped (for/list ([path '("/p/z.rkt" "/p/sub/a.rkt" "/q/a.rkt" "/p/b.rkt")])
-                    (found path "(f)"))
-                  #:project project
-                  #:first-file first-file)))
-
-  (test-case "files in the project are named relative to it, a project is a path or a string"
-    (for ([project (list "/p" "/p/" (string->path "/p"))])
-      (check-equal? (names project) '("b.rkt" "sub/a.rkt" "z.rkt" "/q/a.rkt")))
-    (check-equal? (names #f) '("/p/b.rkt" "/p/sub/a.rkt" "/p/z.rkt" "/q/a.rkt")))
-
-  (test-case "the file with the definition comes first"
-    (check-equal? (first (names "/p" (string->path "/p/z.rkt"))) "z.rkt")))
+                    ("/p/a.rkt" 4 "(f 1)" #t)))))

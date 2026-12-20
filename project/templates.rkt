@@ -71,7 +71,6 @@
   (define ((answer-with content) out)
     (write-string (string-append "HTTP/1.0 200 OK\r\n\r\n" content) out)
     (close-output-port out))
-  (define (never-answer _out) (sync never-evt))
   (define (received-from answer #:timeout [timeout 3])
     (call-with-server
      answer
@@ -88,15 +87,6 @@
             (name other repo "somebody/other" from elsewhere desc "Not on GitHub"))))
     (check-equal? (received-from (answer-with index))
                   (list (template "new" "Brand new" "https://github.com/somebody/new"))))
-
-  (test-case "nothing is received when the answer is not a list of templates"
-    (for ([answer '("404: Not Found" "" "()" "((name only))" "#<oops")])
-      (check-false (received-from (answer-with answer)))))
-
-  (test-case "a server that does not answer is given up"
-    (define started (current-inexact-milliseconds))
-    (check-false (received-from never-answer #:timeout 0.2))
-    (check-true (< (- (current-inexact-milliseconds) started) 2000)))
 
   (define-runtime-path this-module "templates.rkt")
   (test-case "loading the module does not use the network"

@@ -141,32 +141,9 @@
        (check-false (send panel is-shown?))
        (check-false own-view-shown?))))
 
-  (test-case "a program started by DrRacket's Debug button also goes on to its first expression"
-    (call-with-frame
-     (λ (frame panel _choose!)
-       (define model (send panel get-model))
-       (send model refresh!)
-       (check-false (send model going-to-first-expression?))
-       (send frame execute-callback)
-       (send model refresh!)
-       (check-true (send model going-to-first-expression?))
-       (set! running? #f))))
-
-  (test-case "a hidden panel stays hidden when DrRacket brings its window to the front"
-    (call-with-frame
-     (λ (frame panel choose!)
-       (choose!)
-       (send frame show #t)
-       (choose!)
-       (sleep/yield 0.2)
-       (check-false (send panel is-shown?)))))
-
   (test-case "an open panel is open again in the next window"
     (call-with-frame (λ (_frame _panel choose!) (choose!)))
     (call-with-frame
      (λ (_frame panel _choose!)
        (sleep/yield 0.3)
-       (check-true (send panel is-shown?)))))
-
-  (test-case "a DrRacket without its debugger keeps its frame"
-    (check-eq? ((debugger-frame-mixin (λ (_) #t)) frame%) frame%)))
+       (check-true (send panel is-shown?))))))

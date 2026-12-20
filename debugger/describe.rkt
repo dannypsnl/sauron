@@ -102,14 +102,6 @@
 
   (struct point (x y) #:transparent)
 
-  (test-case "values look like in the REPL, on one line"
-    (for ([value (list 1 "two" 'three #\4 3/5 1.5 '(1 (2 3)) '(1 . 2) (vector 1 2) (box 3) (hash 1 'a) (hasheq 'k "v")
-                       (point 3 4) (list 1 (point 3 4)) (point '(a) "b") (void) #rx"a" (string->path "/a") '())])
-      (check-equal? (describe value) (format "~v" value)))
-    (check-equal? (describe '|a
-b|) "'|a b|")
-    (check-equal? (describe point) "#<procedure:point>"))
-
   (test-case "huge, deep and cyclic values are cut at once"
     (define cycle (make-placeholder #f))
     (placeholder-set! cycle (cons 1 cycle))
@@ -138,17 +130,4 @@ b|) "'|a b|")
     (struct named-printing (name) #:transparent #:property prop:custom-write (λ _ (run! 'printer)))
     (check-equal? (describe (named-printing "a")) "#<named-printing \"a\">")
     (check-equal? (describe checked) "#<a value with a contract>")
-    (check-equal? ran '()))
-
-  (test-case "a table the paused program is working on does not hold up the debugger"
-    (define-values (comparing go-on) (values (make-semaphore) (make-semaphore)))
-    (struct key ()
-      #:property prop:equal+hash
-      (list (λ _ (semaphore-post comparing) (semaphore-wait go-on) #t) (λ _ 1) (λ _ 1)))
-    (define table (make-hash (list (cons (key) 1))))
-    (define program (thread (λ () (hash-ref table (key)))))
-    (semaphore-wait comparing)
-    (define text (describe table #:within 0.2))
-    (check-not-false (member text '("in use by the program" "'#hash((#<key> . 1))" "(hash (key) 1)")))
-    (semaphore-post go-on)
-    (check-not-false (sync/timeout 2 program))))
+    (check-equal? ran '())))

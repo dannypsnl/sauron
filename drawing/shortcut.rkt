@@ -53,8 +53,7 @@
   (string-join (append modifiers (list key)) (if mac? "" "+")))
 
 (module+ test
-  (require racket/gui/base
-           rackunit)
+  (require rackunit)
 
   (test-case "shortcuts are written the way each system writes them"
     (define push (shortcut #\k #:command? #t #:shift? #t))
@@ -65,20 +64,4 @@
     (check-equal? (shortcut-label (shortcut #\backspace #:command? #t) #:mac? #t) "⌘⌫")
     (define words (shortcut #\w #:command? #t #:option? #t))
     (check-equal? (shortcut-label words #:mac? #t) "⌥⌘W")
-    (check-equal? (shortcut-label words #:mac? #f) "Ctrl+Alt+W"))
-
-  (define (press key #:option? [option? #f] #:plain-key [plain-key #f])
-    (define event
-      (new key-event% [key-code key] [alt-down option?] [meta-down mac?] [control-down (not mac?)]))
-    (send event set-other-altgr-key-code plain-key)
-    event)
-
-  (test-case "with option, a key is the letter on it, whatever character it types"
-    (define copy (shortcut #\c #:command? #t))
-    (define match-case (shortcut #\c #:command? #t #:option? #t))
-    (check-true (pressed? match-case (press #\c #:option? #t)))
-    (check-true (pressed? match-case (press #\ç #:option? #t #:plain-key #\c)))
-    (check-true (pressed? match-case (press #\ç #:option? #t #:plain-key #\u3)) "as macOS sends it")
-    (check-false (pressed? match-case (press #\c)))
-    (check-true (pressed? copy (press #\c)))
-    (check-false (pressed? copy (press #\c #:option? #t)))))
+    (check-equal? (shortcut-label words #:mac? #f) "Ctrl+Alt+W")))

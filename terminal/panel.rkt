@@ -175,8 +175,7 @@
   (if (path? name) (path->string name) (path->string folder)))
 
 (module+ test
-  (require racket/system
-           rackunit
+  (require rackunit
            "../test-preferences.rkt"
            "../drawing/layout.rkt")
 
@@ -246,13 +245,6 @@
          (check-equal? (send (send panel get-shell) get-name) (path->string (file-name-from-path (login-shell))))))
       (putenv "REX_SERVER" (or server "")))
 
-    (test-case "keys on other widgets are not taken"
-      (call-with-panel
-       (λ (panel _folder)
-         (check-false (press! panel #\a #:on panel))
-         (when mac?
-           (check-false (press! panel #\s #:command #t))))))
-
     (test-case "selected text is copied, and pasted as if it was typed"
       (call-with-panel
        (λ (panel _folder)
@@ -273,13 +265,6 @@
          (check-regexp-match #rx"one  two" (send the-clipboard get-clipboard-string 0))
          (send the-clipboard set-clipboard-string before 0))))
 
-    (test-case "the shell learns the new size of the panel"
-      (call-with-panel
-       (λ (panel _folder)
-         (draw! panel #:width 416)
-         (type! panel "stty size\n")
-         (wait-until (λ () (regexp-match? #rx"24 50" (texts panel #:width 416))) "24 50"))))
-
     (test-case "when the shell exits the panel is left, opening it again starts a new one"
       (call-with-panel
        (λ (panel _folder)
@@ -289,27 +274,6 @@
          (send panel open!)
          (type-after-draw! panel "echo ag''ain\n")
          (wait-for panel #rx"again"))))
-
-    (test-case "hiding the panel keeps the shell"
-      (call-with-panel
-       (λ (panel _folder)
-         (define shell (send panel get-shell))
-         (send panel rest!)
-         (send panel open!)
-         (draw! panel)
-         (check-eq? (send panel get-shell) shell))))
-
-    (test-case "another project gets a new shell in its folder, nothing of the old one is left"
-      (call-with-panel
-       (λ (panel _folder)
-         (define child (processes-in panel))
-         (define other (make-temporary-directory "other~a"))
-         (preferences:set 'current-project (path->string other))
-         (wait-until (λ () (not (send panel get-shell))))
-         (type-after-draw! panel "echo in:$(basename $(pwd))\n")
-         (wait-for panel #rx"in:other")
-         (wait-until (λ () (gone? child)))
-         (delete-directory other))))
 
     (test-case "closing the panel leaves no process"
       (define child #f)

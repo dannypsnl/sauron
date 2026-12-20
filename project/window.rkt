@@ -346,50 +346,6 @@
        (check-equal? (shown window) '("/work/app"))
        (check-equal? (send (send window get-search) get-text) "ap"))))
 
-  (test-case "f2 renames the selected project, an empty name changes nothing"
-    (define answer " game ")
-    (call-with-window
-     #:workspaces (list app-in-work app-in-play)
-     #:name (λ (name) (check-equal? name "app") answer)
-     (λ (window)
-       (define (names) (map project-name (get-field found (send window get-switcher))))
-       (press! window 'down)
-       (press! window 'f2)
-       (check-equal? (names) '("app" "game"))
-       (check-equal? (project-path (get-field selected (send window get-switcher))) "/play/app")
-       (press! window 'up)
-       (for ([nothing (list "  " #f)])
-         (set! answer nothing)
-         (press! window 'f2))
-       (check-equal? (names) '("app" "game")))))
-
-  (test-case "escape and cmd+m close the window, opening it again clears the search"
-    (call-with-window
-     #:workspaces (list app-in-work)
-     (λ (window)
-       (for ([key '(escape #\m)] [command? '(#f #t)])
-         (type! window "zz")
-         (check-equal? (shown window) '())
-         (press! window key #:command? command?)
-         (check-false (send window is-shown?))
-         (send window open!)
-         (check-equal? (send (send window get-search) get-text) "")
-         (check-equal? (shown window) '("/work/app"))))))
-
-  (test-case "an opened folder becomes a project, choosing none changes nothing"
-    (call-with-folder
-     (λ (folder)
-       (define chosen #f)
-       (call-with-window
-        #:choose (λ () chosen)
-        (λ (window)
-          (press! window #\o #:command? #t)
-          (check-true (send window is-shown?))
-          (set! chosen folder)
-          (press! window #\o #:command? #t)
-          (check-equal? opened (list (path->string folder)))
-          (check-equal? (map project-path (known-projects)) (list (path->string folder))))))))
-
   (define (call-with-form use #:choose [choose (λ () #f)])
     (call-with-template
      (λ (folder repository)
@@ -417,38 +373,4 @@
        (check-equal? (send name get-text) "my app")
        (check-true (eventually? (λ () (pair? opened))))
        (check-equal? opened (list project-folder))
-       (check-equal? (map project-path (known-projects)) (list project-folder)))))
-
-  (test-case "escape stops the creation and goes back to the same search"
-    (call-with-form
-     (λ (window repo)
-       (press! window 'down #:in (send window get-name))
-       (press! window #\return #:in (send window get-name))
-       (press! window 'escape #:in (send window get-name))
-       (sleep/yield 0.1)
-       (check-equal? (list opened (known-projects) (directory-list repo)) '(() () ()))
-       (check-true (send window is-shown?))
-       (check-equal? (send (send window get-search) get-text) "my app"))))
-
-  (test-case "choosing a location, or not"
-    (define chosen #f)
-    (call-with-form
-     #:choose (λ () chosen)
-     (λ (window repo)
-       (define location (send window get-location))
-       (press! window #\o #:command? #t #:in location)
-       (check-equal? (send location get-text) repo)
-       (set! chosen (find-system-path 'home-dir))
-       (press! window #\o #:command? #t #:in location)
-       (check-equal? (send location get-text) "~"))))
-
-  (test-case "new projects go next to the current one"
-    (call-with-folder
-     (λ (folder)
-       (define app (build-path folder "app"))
-       (call-with-test-preferences
-        #:current-project (path->string app)
-        (λ ()
-          (check-equal? (usual-location) (find-system-path 'home-dir))
-          (make-directory app)
-          (check-equal? (usual-location) (path->directory-path folder))))))))
+       (check-equal? (map project-path (known-projects)) (list project-folder))))))

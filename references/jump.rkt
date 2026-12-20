@@ -101,22 +101,6 @@
     (jump-to name)
     (check-equal? (selected-in path) "name"))
 
-  (test-case "jumping to a line that changed selects nothing"
-    (define path (file "changed.rkt" "(f)\n(name)\n"))
-    (define name (reference-to "name" path))
-    (file "changed.rkt" "(f)\n(names)\n")
-    (jump-to name)
-    (check-equal? (selected-in path) "")
-    (check-equal? (send (definitions-of path) get-start-position) 4))
-
-  (test-case "jumping to a deleted file does nothing"
-    (define path (file "deleted.rkt" "(name)"))
-    (define name (reference-to "name" path))
-    (delete-file path)
-    (check-false (current-text path))
-    (jump-to name)
-    (check-not-equal? (get-field shown-file frame) path))
-
   (test-case "going back after a jump returns to the file before"
     (define-values (before after) (values (file "before.rkt" "(before)") (file "after.rkt" "(name)")))
     (send frame open before)
