@@ -1,6 +1,8 @@
 #lang racket/base
 
 (provide changes-pane%
+         branch-pane%
+         choices-pane%
          footer-pane%
          page-pane%)
 
@@ -10,12 +12,14 @@
          "repository.rkt"
          "../drawing/layout.rkt"
          "../drawing/pane.rkt"
+         "branch-choices.rkt"
+         "branch-view.rkt"
          "changes-view.rkt"
          "page-view.rkt")
 
 (define changes-pane%
   (class pane%
-    (init-field model [page-shown? (λ () #t)] [choose-branch! void])
+    (init-field model [page-shown? (λ () #t)])
     (inherit-field redraw type width height hovered pressed scroll shown-scroll)
     (inherit scroll-to!)
     (super-new)
@@ -24,18 +28,10 @@
       (changes-extent type (send model changes) height))
 
     (define/override (view)
-      (define repository (send model get-repository))
-      (define activity (send model get-activity))
-      (define failure (send model get-failure))
-      (define notice (send model get-notice))
-      (define shown (and (page-shown?) (send model get-shown)))
       (changes-view type width height
-                    #:branch (and repository (repository-branch repository))
                     #:changes (send model changes)
                     #:staged (send model staged-in-bulk)
-                    #:selected (and (eq? shown 'diff) (send model get-selected))
-                    #:shown shown
-                    #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [notice (cons 'told notice)] [else #f])
+                    #:selected (and (page-shown?) (eq? (send model get-shown) 'diff) (send model get-selected))
                     #:hovered hovered
                     #:scroll (round shown-scroll)
                     #:why-empty (send model why-empty)
@@ -57,16 +53,92 @@
       (match value
         ['all (send model toggle-all!)]
         [(tick changed) (send model toggle! changed)]
-        [(or 'outgoing 'incoming) (send model show-commits! value)]
-        ['failure (send model show-failure!)]
         ['initialize (send model initialize!)]
-        ['branch (choose-branch!)]
         [_ (void)]))
 
     (define/public (change-at x y)
       (match (and type (target-at (view) x y))
         [(or (row changed) (tick changed)) changed]
         [_ #f]))))
+
+(define branch-pane%
+  (class pane%
+    (init-field model [page-shown? (λ () #t)] [choose-branch! void])
+    (inherit-field type width hovered)
+    (super-new)
+
+    (define/override (viewport+content) (values 0 0))
+
+    (define/override (view)
+      (define repository (send model get-repository))
+      (define activity (send model get-activity))
+      (define failure (send model get-failure))
+      (define notice (send model get-notice))
+      (if repository
+          (branch-view type width
+                       #:branch (repository-branch repository)
+                       #:shown (and (page-shown?) (send model get-shown))
+                       #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [notice (cons 'told notice)] [else #f])
+                       #:hovered hovered)
+          (list (separator header-height width))))
+
+    (define/override (activate! value)
+      (match value
+        ['branch (choose-branch!)]
+        [(or 'outgoing 'incoming) (send model show-commits! value)]
+        ['failure (send model show-failure!)]
+        [_ (void)]))))
+
+(define choices-pane%
+  (class pane%
+    (init-field model leave!)
+    (inherit-field redraw type width height hovered scroll shown-scroll)
+    (inherit scroll-to!)
+    (super-new)
+
+    (define typed "")
+    (define selected 0)
+
+    (define/private (choices)
+      (define repository (send model get-repository))
+      (if repository (branch-choices (repository-branches repository) typed) '()))
+
+    (define/override (viewport+content)
+      (choices-extent type (length (choices)) height))
+
+    (define/override (view)
+      (define repository (send model get-repository))
+      (choices-view type width height
+                    #:choices (choices)
+                    #:message (if repository "Type a name to create a branch" (send model why-empty))
+                    #:current (and repository (branch-name (repository-branch repository)))
+                    #:selected selected #:hovered hovered #:scroll (round shown-scroll)))
+
+    (define/public (search! text)
+      (set! typed text)
+      (select! 0))
+    (define/public (move! steps)
+      (select! (max 0 (min (+ selected steps) (sub1 (length (choices)))))))
+    (define/private (select! index)
+      (set! selected index)
+      (when type
+        (scroll-to! (offset-to-show-choice type index height scroll)))
+      (redraw))
+
+    (define/public (choose-selected!)
+      (define offered (choices))
+      (when (< selected (length offered))
+        (activate! (list-ref offered selected))))
+
+    (define/override (activate! value)
+      (match value
+        [(choice kind name)
+         (leave!)
+         (cond
+           [(eq? kind 'create) (send model create-branch! name)]
+           [(not (equal? name (branch-name (repository-branch (send model get-repository)))))
+            (send model switch-branch! name)])]
+        [_ (void)]))))
 
 (define footer-pane%
   (class pane%
@@ -280,7 +352,7 @@
       (λ ()
         (define model (open-model))
         (define left? #f)
-        (define pane (new changes-pane% [model model] [redraw void]))
+        (define pane (new branch-pane% [model model] [redraw void]))
         (define page (new page-pane% [model model] [redraw void] [leave! (λ () (set! left? #t))]))
         (click! pane 'outgoing)
         (settle! model)

@@ -67,7 +67,7 @@
     (define/public (close-canvases!)
       (for ([canvas (in-list canvases)])
         (send canvas close)
-        (send (send canvas get-parent) delete-child canvas))
+        (send (send canvas get-parent) change-children (λ (children) (remq canvas children))))
       (close-drawing!)
       (set!-values (canvases panes) (values '() '())))
 

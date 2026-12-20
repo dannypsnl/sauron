@@ -12,7 +12,8 @@
   - the changed files with the kind of their change; the diff of the chosen one is shown in place of the code,
     escape, the cross or a click on a tab brings the code back;
     a checkbox stages and unstages, a dash means partly staged
-  - a click on the branch lists the branches to switch to, and creates a new one
+  - a click on the branch lists the branches: type to narrow them, enter switches to the selected one,
+    or creates a branch with the typed name
   - the button next to the branch fetches, and lists the commits to push or to pull, another one goes ahead;
     when there are none, a few words next to the branch say so and the code stays;
   - a project that is not a git repository says so, a button initializes one;

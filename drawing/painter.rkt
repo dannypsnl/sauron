@@ -113,6 +113,8 @@
 
 (module+ test
   (require rackunit
+           "../version-control/branch-choices.rkt"
+           "../version-control/branch-view.rkt"
            "../version-control/changes-view.rkt"
            "../version-control/diff.rkt"
            "../version-control/model.rkt"
@@ -145,10 +147,14 @@
       (change kind staged (format "folder/~a" kind) (and (eq? kind 'renamed) "old"))))
   (define (changes-in type)
     (changes-view type 400 400
-                  #:branch (branch "main" #f #t "origin/main" "origin/main" (list (commit "a" "b" "c")) '())
-                  #:changes changes #:staged 'part #:selected (first changes) #:shown 'diff
-                  #:status '(failed . "Commit failed") #:hovered 'incoming #:scroll 0
+                  #:changes changes #:staged 'part #:selected (first changes) #:hovered 'all #:scroll 0
                   #:why-empty #f #:can-initialize? #f))
+  (define (branch-in type)
+    (branch-view type 400 #:branch (branch "main" #f #t "origin/main" "origin/main" (list (commit "a" "b" "c")) '())
+                 #:shown 'diff #:status '(failed . "Commit failed") #:hovered 'branch))
+  (define (choices-in type)
+    (choices-view type 400 400 #:choices (list (choice 'switch "main") (choice 'create "new")) #:message ""
+                  #:current "main" #:selected 0 #:hovered #f #:scroll 0))
   (define ((page-in row) type)
     (page-view type 400 400 (page "key" "title" "detail" (action "Push" #t) (vector row) #f)
                #:hovered 'go-ahead #:scroll 0 #:scroll-x 0))
@@ -157,7 +163,7 @@
     (test-case (format "everything that is laid out can be painted ~a" (if dark? "dark" "light"))
       (call-with-scheme dark?
         (λ ()
-          (for ([view (list* changes-in
+          (for ([view (list* changes-in branch-in choices-in
                              (λ (type) (footer-view type 400 #:any? #t #:committable? #f #:hovered #f))
                              (page-in (commit "abc" "subject" "origin"))
                              (for/list ([kind '(context added removed hunk remark)])
