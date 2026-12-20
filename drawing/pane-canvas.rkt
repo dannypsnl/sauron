@@ -15,9 +15,10 @@
   (skia-check!)
   (new painter%))
 
-(define (make-pane-canvas parent pane get-painter tips #:on-error on-error
+(define (make-pane-canvas parent pane get-painter tips #:on-error on-error #:takes-focus? [takes-focus? #t]
                           #:on-double-click [double-click void] #:on-right-click [right-click void])
   (new pane-canvas% [parent parent] [pane pane] [get-painter get-painter] [tips tips] [on-error on-error]
+       [style (if takes-focus? '() '(no-focus))]
        [double-click double-click] [right-click right-click]))
 
 (define (present frame pane painter)

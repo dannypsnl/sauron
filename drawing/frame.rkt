@@ -45,10 +45,10 @@
       (when (is-iconized?)
         (iconize #f)))
 
-    (define/public (add-canvas! parent pane
+    (define/public (add-canvas! parent pane #:takes-focus? [takes-focus? #t]
                                 #:on-double-click [double-click void] #:on-right-click [right-click void])
       (define canvas
-        (make-pane-canvas parent pane (λ () painter) tips
+        (make-pane-canvas parent pane (λ () painter) tips #:takes-focus? takes-focus?
                           #:on-error (λ (e) (queue-callback (λ () (show-unavailable! (exn-message e)))))
                           #:on-double-click double-click #:on-right-click right-click))
       (set! canvases (cons canvas canvases))
