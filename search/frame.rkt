@@ -10,7 +10,8 @@
          "marks.rkt"
          "pattern.rkt"
          "search.rkt"
-         "../drawing/shortcut.rkt")
+         "../drawing/shortcut.rkt"
+         "../overlay.rkt")
 
 (define (with-search-bar frame%)
   (class* frame% (search-host<%>)
@@ -53,6 +54,13 @@
       (when focus?
         (when selected (send bar look-for! selected))
         (send bar focus-field!)))
+
+    (define/override (on-subwindow-char receiver event)
+      (cond
+        [(not (and bar (send bar owns? receiver))) (super on-subwindow-char receiver event)]
+        [(send bar press-key! receiver event) #t]
+        [(plain-character? event) #f]
+        [else (super on-subwindow-char receiver event)]))
 
     (define/override (hide-search)
       (unless (search-hidden?)
@@ -128,6 +136,9 @@
        (define code (get-text-to-search))
        (define/override (get-editor%) searched-text%)
        (define/override (show on?) (void))
+       (define/override (on-subwindow-char receiver event)
+         (or (send (keymap:get-user) handle-key-event receiver event)
+             (super on-subwindow-char receiver event)))
        (define/public (change-to-tab _tab) (void)))))
 
   (define (call-with-frame content use)
@@ -151,9 +162,18 @@
       (sleep 0.01)
       (let handle-events ()
         (when (yield) (handle-events)))))
+  (define (field-canvas bar) (send (send bar get-field-editor) get-canvas))
   (define (press! bar key #:shift? [shift? #f])
-    (send bar on-subwindow-char bar (new key-event% [key-code key] [shift-down shift?]))
+    (send (send bar get-top-level-window) on-subwindow-char (field-canvas bar)
+          (new key-event% [key-code key] [shift-down shift?]))
     (settle! bar))
+  (define (replacement-canvas bar) (send (send bar get-replacement-editor) get-canvas))
+  (define (press-replacing! bar key #:command? [command? #f])
+    (define mac? (eq? (system-type 'os) 'macosx))
+    (send (send bar get-top-level-window) on-subwindow-char (replacement-canvas bar)
+          (new key-event% [key-code key] [meta-down (and command? mac?)] [control-down (and command? (not mac?))]))
+    (settle! bar))
+
   (define (selection code)
     (send code get-text (send code get-start-position) (send code get-end-position)))
 
@@ -232,7 +252,7 @@
       (λ (frame code bar _row)
         (define mac? (eq? (system-type 'os) 'macosx))
         (define (toggle! key)
-          (send bar on-subwindow-char bar
+          (send frame on-subwindow-char (field-canvas bar)
                 (new key-event% [key-code key] [alt-down #t] [meta-down mac?] [control-down (not mac?)]))
           (settle! bar))
         (choose! frame "Find")
@@ -244,6 +264,20 @@
         (check-equal? (marked code bar) '())
         (toggle! #\x)
         (check-equal? (marked code bar) '("set " "set!")))))
+
+  (test-case "keys that are bound for the code are left alone in the bar"
+    (call-with-frame "(area)"
+      (λ (frame code bar _row)
+        (define taken '())
+        (for ([key '("(" "d:enter" "c:enter")])
+          (send (keymap:get-user) add-function key (λ _ (set! taken (cons key taken))))
+          (send (keymap:get-user) map-function key key))
+        (choose! frame "Show Replace")
+        (check-false (send frame on-subwindow-char (field-canvas bar) (new key-event% [key-code #\(])))
+        (type! bar "area")
+        (press-replacing! bar #\return #:command? #t)
+        (check-equal? (send code get-text) "()")
+        (check-equal? taken '()))))
 
   (test-case "the button opens and closes the bar"
     (call-with-frame "area"
@@ -268,13 +302,6 @@
         (settle! bar)
         (check-eq? (send (get-field search bar) get-text) other)
         (check-equal? (marked other bar) '("area")))))
-
-  (define (replacement-canvas bar) (send (send bar get-replacement-editor) get-canvas))
-  (define (press-replacing! bar key #:command? [command? #f])
-    (define mac? (eq? (system-type 'os) 'macosx))
-    (send bar on-subwindow-char (replacement-canvas bar)
-          (new key-event% [key-code key] [meta-down (and command? mac?)] [control-down (and command? (not mac?))]))
-    (settle! bar))
 
   (test-case "Show Replace opens the bar with the replace field, enter there replaces, c+enter replaces all"
     (call-with-frame "one two one two one"

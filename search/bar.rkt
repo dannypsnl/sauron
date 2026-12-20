@@ -97,21 +97,24 @@
         [(selection) (send search toggle-range!)]
         [(replace-next) (send search replace! (send template get-text))]
         [(replace-all) (send search replace-all! (send template get-text))]
-        [(other-field) (when replace? (if (send template-canvas has-focus?) (focus-field!) (focus-replacement!)))]
+        [(field) (focus-field!)]
+        [(replacement) (when replace? (focus-replacement!))]
         [(close) (leave!)])
       (search-changed!))
 
-    (define/override (on-subwindow-char receiver event)
+    (define/public (owns? receiver) (and (memq receiver (list asked-canvas template-canvas canvas)) #t))
+    (define/public (press-key! receiver event)
       (define value
-        (for/first ([(key value) (in-dict (if (eq? receiver template-canvas) (append replacing-keys keys) keys))] #:when (pressed? key event)) value))
-      (cond
-        [value (act! value) #t]
-        [else (super on-subwindow-char receiver event)]))))
+        (for/first ([(key value) (in-dict (if (eq? receiver template-canvas) (append replacing-keys keys) keys))]
+                    #:when (pressed? key event))
+          value))
+      (when value (act! value))
+      (and value #t))))
 
 (define keys
   (list (cons enter-key 'next)
         (cons shift+enter-key 'previous)
-        (cons other-field-key 'other-field)
+        (cons other-field-key 'replacement)
         (cons leave-key 'close)
         (cons case-key 'case)
         (cons words-key 'words)
@@ -120,7 +123,8 @@
 
 (define replacing-keys
   (list (cons enter-key 'replace-next)
-        (cons command+enter-key 'replace-all)))
+        (cons command+enter-key 'replace-all)
+        (cons other-field-key 'field)))
 
 (define search-pane%
   (class pane%
