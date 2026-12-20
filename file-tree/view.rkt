@@ -86,7 +86,8 @@
     [(entry-folder? (row-entry shown)) 'folder]
     [(regexp-match? #rx"^[.]git" name) 'git]
     [(regexp-match? #px"(?i:[.](rkt[ld]?|scrbl|ss|scm|rhm|js|ts|jsx|tsx|css|html|json|py|rb|rs|go|c|h|cc|cpp|hpp|java|sh|lean))$" name) 'code]
-    [(regexp-match? #px"(?i:[.](md|txt|log|org|tex))$" name) 'text]
+    [(regexp-match? #px"(?i:[.](md|markdown))$" name) 'book]
+    [(regexp-match? #px"(?i:[.](txt|log|org|tex))$" name) 'text]
     [else 'document]))
 
 (define (take-at-most items most)
@@ -120,7 +121,7 @@
     (check-true (<= (+ (target-y shown) (tree-row-height fixed)) 400)))
 
   (test-case "each kind of file has its icon"
-    (check-equal? (for/list ([name '("a.rkt" "a.SCRBL" "README.md" ".gitignore" "LICENSE")]) (kind-of (file name)))
-                  '(code code text git document))
+    (check-equal? (for/list ([name '("a.rkt" "a.SCRBL" "README.md" "notes.txt" ".gitignore" "LICENSE")]) (kind-of (file name)))
+                  '(code code book text git document))
     (define folder (entry (string->path "lib.rkt") "lib.rkt" #t #f))
     (check-equal? (list (kind-of (row folder 0 #f)) (kind-of (row folder 0 #t))) '(folder open-folder))))
