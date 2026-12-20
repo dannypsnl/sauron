@@ -58,7 +58,7 @@ REPL panel helps users quickly testing their ideas, it has a few key bindings ca
 
 @section{Version Control}
 
-@bold{Changes} at the top of the side panel lists the changed files of the current project. Choosing a file shows its diff in place of the code; @litchar{<esc>}, the cross above the diff or a click on a tab brings the code back. The panel needs a GPU; when it cannot be used, the panel tells why. The View menu has these commands too.
+@bold{Changes} at the top of the side panel lists the changed files of the current project. Choosing a file shows its diff in place of the code; @litchar{<esc>}, the cross above the diff or a click on a tab brings the code back. A project that is not a git repository says so: the button below creates one, nothing happens without it. The panel needs a GPU; when it cannot be used, the panel tells why. The View menu has these commands too.
 
 @subsection{Changed files}
 

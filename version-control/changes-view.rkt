@@ -23,6 +23,8 @@
 (define name-left (+ margin checkbox-size 10))
 (define letter-room 34)
 
+(define initialize-label "Initialize")
+
 (define letters
   (hasheq 'added "A" 'modified "M" 'deleted "D" 'renamed "R" 'conflict "U"))
 
@@ -42,14 +44,17 @@
 
 (define (changes-view type width height
                       #:branch branch #:changes changes #:staged staged #:selected selected
-                      #:shown shown #:status status #:hovered hovered #:scroll scroll)
+                      #:shown shown #:status status #:hovered hovered #:scroll scroll
+                      #:why-empty why-empty #:can-initialize? can-initialize?)
   (define list-top (+ header-height (row-height type)))
   (define-values (viewport content) (changes-extent type changes height))
   (append
    (if branch (branch-items type branch shown status hovered width) '())
    (list (separator (sub1 header-height) width)
          (separator (sub1 height) width))
-   (if (null? changes) '() (bulk-items type (length changes) staged width))
+   (if (null? changes)
+       (empty-items type (or why-empty "") can-initialize? hovered width (+ header-height (* viewport 1/4)))
+       (bulk-items type (length changes) staged width))
    (list (clip 0 list-top width viewport
                (for/fold ([items '()] [top (- list-top scroll)] #:result items)
                          ([changed (in-list changes)])
@@ -106,6 +111,16 @@
                (list (target left 0 (- width left) header-height 'failure))
                '()))]))
 
+(define (empty-items type why can-initialize? hovered width top)
+  (define lines (wrapped-words type why margin top (max 1 (- width (* 2 margin))) 'ui 'dim))
+  (define below (+ top (* (length lines) ((type-line-height type) 'ui)) 26))
+  (append
+   lines
+   (if can-initialize?
+       (button type initialize-label (/ (+ width ((type-measure type) 'ui initialize-label) (* 2 margin)) 2) below 'initialize
+               #:tip (tip "Create a git repository in the folder of this project" #f) #:look 'outlined #:hovered hovered)
+       '())))
+
 (define (bulk-items type count staged width)
   (define height (row-height type))
   (define middle (+ header-height (/ height 2)))
@@ -159,7 +174,8 @@
   (define (view #:branch [branch tracked] #:changes [changes changes] #:scroll [scroll 0] #:status [status #f]
                 #:hovered [hovered #f] #:selected [selected #f])
     (changes-view fixed 300 400 #:branch branch #:changes changes #:staged 'none #:selected selected
-                  #:shown 'diff #:status status #:hovered hovered #:scroll scroll))
+                  #:shown 'diff #:status status #:hovered hovered #:scroll scroll
+                  #:why-empty #f #:can-initialize? #f))
   (define (flatten-clips items)
     (append-map (λ (item) (if (clip? item) (flatten-clips (clip-items item)) (list item))) items))
   (define (color-of text items)

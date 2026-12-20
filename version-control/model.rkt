@@ -23,6 +23,7 @@
 
     (define current #f)
     (define problem "Reading the repository…")
+    (define initializable? #f)
     (define selected #f)
     (define selected-diff #f)
     (define shown 'diff)
@@ -43,6 +44,12 @@
     (define/public (get-activity) (or remote-activity local-activity))
     (define/public (get-failure) (and last-failure (failure-title last-failure)))
     (define/public (get-notice) notice)
+    (define/public (can-initialize?) initializable?)
+    (define/public (why-empty)
+      (cond
+        [(not current) problem]
+        [(null? (changes)) "Nothing has changed"]
+        [else #f]))
     (define/public (idle?) (zero? unfinished))
     (define/public (changes) (if current (repository-changes current) '()))
 
@@ -76,15 +83,36 @@
                 (unless directory
                   (raise-user-error "No project is open"))
                 (and (latest?) (read-repository directory)))
-              (λ (answer) (when (latest?) (show-repository! answer)))
+              (λ (answer)
+                (when (latest?)
+                  (if answer
+                      (show-repository! answer)
+                      (show-problem! "This project is not a git repository" #:initializable? #t))))
               (λ (reason) (when (latest?) (show-problem! reason)))))
 
-    (define/private (show-problem! reason)
+    (define/private (show-problem! reason #:initializable? [can-initialize? #f])
       (set! current #f)
       (set! selected #f)
       (set! selected-diff #f)
       (set! latest-diff #f)
-      (set! problem reason))
+      (set! problem reason)
+      (set! initializable? can-initialize?)
+      (leave-empty-page!))
+
+    (define/private (leave-empty-page!)
+      (unless (match shown
+                [(or 'outgoing 'incoming) (and current (commits-page shown))]
+                ['diff selected]
+                ['failure #t])
+        (set! shown 'diff)
+        (on-hide)))
+
+    (define/public (initialize!)
+      (define directory (preferences:get 'current-project))
+      (set! initializable? #f)
+      (run-on index-worker (λ () (initialize-repository! directory)) void (failing-with "Initialize failed"))
+      (refresh!)
+      (on-change))
 
     (define/private (show-repository! answer)
       (unless (and current (equal? (repository-root current) (repository-root answer)))
@@ -93,6 +121,7 @@
         (set! shown 'diff))
       (define position (index-of (changes) selected))
       (set! current answer)
+      (set! initializable? #f)
       (set! selected (reselected (repository-changes answer) position))
       (read-selected!)
       (unless remote-activity
@@ -259,9 +288,7 @@
       (on-show))
 
     (define/private (show-fetched!)
-      (when (and (memq shown '(outgoing incoming)) (not (commits-page shown)))
-        (set! shown 'diff)
-        (on-hide))
+      (leave-empty-page!)
       (when fetched-for
         (if (commits-page fetched-for)
             (show-commits-page! fetched-for)
@@ -321,7 +348,7 @@
       (match* (shown selected-diff)
         [((or 'outgoing 'incoming) _) (commits-page shown)]
         [('failure _) (page last-failure (failure-title last-failure) #f #f (failure-rows last-failure) #f)]
-        [('diff #f) (page 'nothing #f #f #f (vector) (cond [(not current) problem] [(null? (changes)) "Nothing has changed"] [else #f]))]
+        [('diff #f) (page 'nothing #f #f #f (vector) #f)]
         [('diff (cons (change _ _ filename renamed-from) (diff lines note)))
          (page filename filename renamed-from #f lines note)]))))
 
@@ -414,20 +441,83 @@
         (send model refresh!)
         (settle! model)
         (check-false (send model get-selected))
-        (check-equal? (page-note (send model current-page)) "Nothing has changed"))))
+        (check-equal? (send model why-empty) "Nothing has changed"))))
 
-  (test-case "without a repository the reason is told"
+  (define (switch-project! model directory)
+    (preferences:set 'current-project directory)
+    (send model refresh!)
+    (settle! model))
+
+  (define (call-with-plain-folder use)
+    (define folder (make-temporary-directory))
+    (dynamic-wind void (λ () (use folder)) (λ () (delete-directory/files folder))))
+
+  (test-case "an empty list says why, only a project without a repository can be initialized"
     (call-with-files '()
       (λ ()
         (define model (open-model))
-        (define elsewhere (make-temporary-directory))
-        (for ([directory (list elsewhere #f)] [reason '(#rx"not a git repository" #rx"No project is open")])
-          (preferences:set 'current-project directory)
-          (send model refresh!)
-          (settle! model)
-          (check-false (send model get-repository))
-          (check-regexp-match reason (page-note (send model current-page))))
-        (delete-directory elsewhere))))
+        (check-equal? (send model why-empty) "Nothing has changed")
+        (check-false (send model can-initialize?))
+        (call-with-plain-folder
+         (λ (plain)
+           (switch-project! model plain)
+           (check-equal? (send model why-empty) "This project is not a git repository")
+           (check-true (send model can-initialize?))))
+        (switch-project! model #f)
+        (check-equal? (send model why-empty) "No project is open")
+        (check-false (send model can-initialize?)))))
+
+  (test-case "a broken repository is not offered to be initialized, git's reason is told"
+    (call-with-plain-folder
+     (λ (broken)
+       (call-with-files '()
+         (λ ()
+           (define model (open-model))
+           (display-to-file "gitdir: missing" (build-path broken ".git"))
+           (switch-project! model broken)
+           (check-regexp-match #rx"^fatal:" (send model why-empty))
+           (check-false (send model can-initialize?)))))))
+
+  (test-case "a project without a repository is left alone until told to initialize it"
+    (call-with-files '()
+      (λ ()
+        (call-with-plain-folder
+         (λ (plain)
+           (define model (open-model))
+           (display-to-file "" (build-path plain "a.rkt"))
+           (switch-project! model plain)
+           (check-false (directory-exists? (build-path plain ".git")))
+           (send model initialize!)
+           (check-false (send model can-initialize?))
+           (settle! model)
+           (check-true (directory-exists? (build-path plain ".git")))
+           (check-equal? (names model) '("a.rkt"))
+           (check-false (send model why-empty)))))))
+
+  (test-case "git's reason is shown when a project cannot be initialized"
+    (call-with-files '()
+      (λ ()
+        (call-with-plain-folder
+         (λ (plain)
+           (define model (open-model))
+           (switch-project! model plain)
+           (display-to-file "not a template" (build-path (current-directory) "template"))
+           (putenv "GIT_DIR" (path->string (build-path (current-directory) "template")))
+           (send model initialize!)
+           (settle! model)
+           (check-equal? (title model) "Initialize failed")
+           (check-equal? (send model get-failure) "Initialize failed"))))))
+
+  (test-case "switching to a project without a repository leaves the commits of the one before"
+    (call-with-clone #:ahead '("a")
+      (λ ()
+        (call-with-plain-folder
+         (λ (plain)
+           (define model (open-model #:at 'outgoing))
+           (check-equal? (send model get-shown) 'outgoing)
+           (switch-project! model plain)
+           (check-equal? (send model get-shown) 'diff)
+           (check-equal? (page-rows (send model current-page)) (vector)))))))
 
   (define (staged-files)
     (string-split (git "diff" "--cached" "--name-only") "\n"))

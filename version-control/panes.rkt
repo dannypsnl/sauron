@@ -37,7 +37,9 @@
                     #:shown shown
                     #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [notice (cons 'told notice)] [else #f])
                     #:hovered hovered
-                    #:scroll (round shown-scroll)))
+                    #:scroll (round shown-scroll)
+                    #:why-empty (send model why-empty)
+                    #:can-initialize? (send model can-initialize?)))
 
     (define/public (move! steps)
       (send model move! (if (page-shown?) steps 0))
@@ -57,6 +59,7 @@
         [(tick changed) (send model toggle! changed)]
         [(or 'outgoing 'incoming) (send model show-commits! value)]
         ['failure (send model show-failure!)]
+        ['initialize (send model initialize!)]
         [_ (void)]))
 
     (define/public (change-at x y)
@@ -124,7 +127,8 @@
         [(leave) (leave!)]))))
 
 (module+ test
-  (require rackunit
+  (require framework/preferences
+           rackunit
            racket/async-channel
            racket/file
            racket/list
@@ -286,6 +290,25 @@
         (check-false left?)
         (click! page 'leave)
         (check-true left?))))
+
+  (test-case "a project that is not a git repository says so, a click on the button initializes it"
+    (call-with-files '()
+      (λ (model pane)
+        (define plain (make-temporary-directory))
+        (define (shown-text)
+          (string-join (for/list ([item (draw! pane)] #:when (words? item)) (words-text item))))
+        (check-regexp-match #rx"Nothing has changed" (shown-text))
+        (check-false (find-target (draw! pane) (λ (value) (eq? value 'initialize))))
+        (display-to-file "" (build-path plain "a.rkt"))
+        (preferences:set 'current-project plain)
+        (send model refresh!)
+        (settle! model)
+        (check-regexp-match #rx"not a git repository" (shown-text))
+        (click! pane 'initialize)
+        (settle! model)
+        (check-true (directory-exists? (build-path plain ".git")))
+        (check-not-false (find-target (draw! pane) (row-of "a.rkt")))
+        (delete-directory/files plain))))
 
   (test-case "nothing is marked while the code is shown, the first step shows the selected file"
     (call-with-files '("a" "b")

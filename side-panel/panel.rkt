@@ -236,6 +236,28 @@
         (check-true (file-exists? "b"))
         (check-equal? (right-side) '(tabs code)))))
 
+  (test-case "the code comes back when the last change is gone, and in a project without a repository"
+    (define plain (make-temporary-directory))
+    (call-with-side-panel '("a")
+      (λ (side-panel right-side _events)
+        (define (refresh!)
+          (send side-panel refresh!)
+          (settle! side-panel))
+        (show-changes! side-panel)
+        (press! side-panel 'down)
+        (check-equal? (right-side) '(tabs page))
+        (delete-file "a")
+        (refresh!)
+        (check-equal? (right-side) '(tabs code))
+        (display-to-file "" "b")
+        (refresh!)
+        (press! side-panel 'down)
+        (check-equal? (right-side) '(tabs page))
+        (preferences:set 'current-project plain)
+        (refresh!)
+        (check-equal? (right-side) '(tabs code))))
+    (delete-directory plain))
+
   (test-case "the code stays when there is nothing to push or pull"
     (call-with-side-panel '() #:in call-with-clone
       (λ (side-panel right-side _events)

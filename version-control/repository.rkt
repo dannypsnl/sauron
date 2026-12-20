@@ -1,6 +1,7 @@
 #lang racket
 
 (provide read-repository
+         initialize-repository!
          (struct-out repository)
          (struct-out branch)
          (struct-out commit)
@@ -47,10 +48,24 @@
        (string-trim (get-output-string (result-output answered)) "\n" #:left? #f)))
 
 (define (read-repository directory)
-  (define root (string-trim (git-output directory "rev-parse" "--show-toplevel") "\n" #:left? #f))
-  (repository root
-              (read-branch root)
-              (parse-git-status (git-output root "status" "--porcelain" "--untracked-files=all" "-z"))))
+  (define found (git-answer directory "rev-parse" "--show-toplevel"))
+  (cond
+    [(or found (in-repository? directory))
+     (define root (or found (git-output directory "rev-parse" "--show-toplevel")))
+     (repository root
+                 (read-branch root)
+                 (parse-git-status (git-output root "status" "--porcelain" "--untracked-files=all" "-z")))]
+    [else #f]))
+
+(define (in-repository? directory)
+  (let search ([folder (simple-form-path directory)])
+    (define-values (parent _name _directory?) (split-path folder))
+    (or (file-exists? (build-path folder ".git"))
+        (directory-exists? (build-path folder ".git"))
+        (and (path? parent) (search parent)))))
+
+(define (initialize-repository! directory)
+  (git-output directory "init"))
 
 (define (read-branch root)
   (define name (git-answer root "symbolic-ref" "--short" "--quiet" "HEAD"))

@@ -147,7 +147,8 @@
     (changes-view type 400 400
                   #:branch (branch "main" #f #t "origin/main" "origin/main" (list (commit "a" "b" "c")) '())
                   #:changes changes #:staged 'part #:selected (first changes) #:shown 'diff
-                  #:status '(failed . "Commit failed") #:hovered 'incoming #:scroll 0))
+                  #:status '(failed . "Commit failed") #:hovered 'incoming #:scroll 0
+                  #:why-empty #f #:can-initialize? #f))
   (define ((page-in row) type)
     (page-view type 400 400 (page "key" "title" "detail" (action "Push" #t) (vector row) #f)
                #:hovered 'go-ahead #:scroll 0 #:scroll-x 0))
