@@ -80,7 +80,7 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
 
 @subsection{Push/Pull}
 
-@litchar{↑1} next to the name of the branch means that one commit can be pushed, @litchar{↓1} that one can be pulled. A click, or the View menu, fetches and lists these commits; when there are none, a few words next to them say so and the code stays. Nothing is pushed or pulled before you click the button above the list. A branch that was never pushed shows that it can be published: it is created on the remote and tracked.
+The branch is below the changed files, above the commit message. The button next to it is what can be done: @bold{Fetch} looks for new commits on the remote, @bold{Push 2} and @bold{Pull 1} list the commits to push and to pull, in place of the code; with both, pulling comes first. Nothing is pushed or pulled before you click the button above that list. When there is nothing to push or pull, the button says so and the code stays. @bold{Publish} is for a branch that was never pushed: it is created on the remote and tracked.
 
 @section{Project Management}
 

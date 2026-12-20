@@ -48,7 +48,7 @@
     (define/public (why-empty)
       (cond
         [(not current) problem]
-        [(null? (changes)) "Nothing has changed"]
+        [(null? (changes)) "No changes to commit"]
         [else #f]))
     (define/public (idle?) (zero? unfinished))
     (define/public (changes) (if current (repository-changes current) '()))
@@ -441,7 +441,7 @@
         (send model refresh!)
         (settle! model)
         (check-false (send model get-selected))
-        (check-equal? (send model why-empty) "Nothing has changed"))))
+        (check-equal? (send model why-empty) "No changes to commit"))))
 
   (define (switch-project! model directory)
     (preferences:set 'current-project directory)
@@ -456,7 +456,7 @@
     (call-with-files '()
       (λ ()
         (define model (open-model))
-        (check-equal? (send model why-empty) "Nothing has changed")
+        (check-equal? (send model why-empty) "No changes to commit")
         (check-false (send model can-initialize?))
         (call-with-plain-folder
          (λ (plain)

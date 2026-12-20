@@ -297,7 +297,7 @@
         (define plain (make-temporary-directory))
         (define (shown-text)
           (string-join (for/list ([item (draw! pane)] #:when (words? item)) (words-text item))))
-        (check-regexp-match #rx"Nothing has changed" (shown-text))
+        (check-regexp-match #rx"No changes to commit" (shown-text))
         (check-false (find-target (draw! pane) (λ (value) (eq? value 'initialize))))
         (display-to-file "" (build-path plain "a.rkt"))
         (preferences:set 'current-project plain)

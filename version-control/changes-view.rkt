@@ -20,6 +20,7 @@
 
 (define footer-height 44)
 (define checkbox-size 14)
+(define branch-icon-size 15)
 (define name-left (+ margin checkbox-size 10))
 (define letter-room 34)
 
@@ -46,14 +47,13 @@
                       #:branch branch #:changes changes #:staged staged #:selected selected
                       #:shown shown #:status status #:hovered hovered #:scroll scroll
                       #:why-empty why-empty #:can-initialize? can-initialize?)
-  (define list-top (+ header-height (row-height type)))
+  (define list-top (row-height type))
   (define-values (viewport content) (changes-extent type changes height))
   (append
-   (if branch (branch-items type branch shown status hovered width) '())
-   (list (separator (sub1 header-height) width)
-         (separator (sub1 height) width))
+   (if branch (branch-items type branch shown status hovered width (- height header-height 1)) '())
+   (list (separator (sub1 height) width))
    (if (null? changes)
-       (empty-items type (or why-empty "") can-initialize? hovered width (+ header-height (* viewport 1/4)))
+       (empty-items type (or why-empty "") can-initialize? hovered width (/ viewport 2))
        (bulk-items type (length changes) staged width))
    (list (clip 0 list-top width viewport
                (for/fold ([items '()] [top (- list-top scroll)] #:result items)
@@ -65,51 +65,50 @@
                          bottom))))
    (scrollbar width list-top viewport content scroll 'thumb hovered)))
 
-(define (branch-items type branch shown status hovered width)
-  (define middle (/ header-height 2))
-  (define (count-of commits) (if (= (length commits) most-commits) "1000+" (length commits)))
-  (define controls
-    (list (list 'outgoing
-                (if (or (branch-destination branch) (branch-detached? branch) (not (branch-remote? branch)))
-                    (format "↑~a" (count-of (branch-outgoing branch)))
-                    "↑ Publish")
-                (and (branch-remote? branch) (not (branch-detached? branch))
-                     (or (not (branch-destination branch)) (pair? (branch-outgoing branch))))
-                (tip "Show commits to push" #f))
-          (list 'incoming
-                (format "↓~a" (count-of (branch-incoming branch)))
-                (pair? (branch-incoming branch))
-                (tip "Show commits to pull" #f))))
-  (define (control-width control) (+ 14 ((type-measure type) 'ui (second control))))
-  (define name
-    (shorten type 'bold (branch-name branch)
-             (max 60 (- width (* 2 margin) 10 (apply + (map control-width controls)))) 'end))
-  (define controls-left (+ margin ((type-measure type) 'bold name) 10))
-  (define-values (items right)
-    (for/fold ([items '()] [left controls-left]) ([control (in-list controls)])
-      (match-define (list value label promising? shown-tip) control)
-      (define control-right (+ left (control-width control)))
-      (define background (cond [(equal? hovered value) 'hovered] [(eq? shown value) 'selected] [else 'header]))
-      (values (list* (fill left (- middle 11) (- control-right left) 22 5 background)
-                     (words (+ left 7) middle label 'ui (if promising? 'accent-text 'faint))
-                     (target left 0 (- control-right left) header-height value)
-                     (tipped left (- middle 11) (- control-right left) 22 shown-tip)
-                     items)
-              control-right)))
-  (append (list (fill 0 0 width header-height 0 'header)
-                (words margin middle name 'bold 'text))
-          items
-          (status-items type status (+ right 10) middle width)))
+(define (branch-items type branch shown status hovered width top)
+  (define middle (+ top (/ header-height 2)))
+  (define button-items
+    (match (remote-button branch status)
+      [(list value label look explanation)
+       (button type label (- width margin) middle value #:tip (tip explanation #f) #:look look
+               #:hovered (if (eq? value shown) value hovered))]
+      [#f '()]))
+  (define button-left (if (null? button-items) (- width margin) (- (fill-x (first button-items)) 6)))
+  (define name-left (+ margin branch-icon-size 6))
+  (define room (max 0 (- button-left name-left 4)))
+  (define failure (match status [(cons 'failed text) text] [_ #f]))
+  (define name (shorten type 'bold (branch-name branch) (if failure (/ room 2) room) 'end))
+  (append
+   (list (fill 0 top width header-height 0 'header)
+         (separator top width)
+         (icon margin middle branch-icon-size 'git)
+         (words name-left middle name 'bold 'text))
+   (if failure
+       (failure-items type failure (+ name-left ((type-measure type) 'bold name) 8) button-left middle)
+       '())
+   button-items))
 
-(define (status-items type status left middle width)
+(define (remote-button branch status)
+  (define (count-of commits) (if (= (length commits) most-commits) "1000+" (length commits)))
+  (define reachable? (and (branch-remote? branch) (not (branch-detached? branch))))
   (match status
-    [#f '()]
-    [(cons kind text)
-     (define shown (shorten type 'small text (- width left margin) 'end))
-     (cons (words left middle shown 'small (if (eq? kind 'failed) 'danger 'dim))
-           (if (eq? kind 'failed)
-               (list (target left 0 (- width left) header-height 'failure))
-               '()))]))
+    [(cons 'working text) (list #f text 'disabled text)]
+    [(cons 'told text) #:when (not reachable?) (list #f text 'disabled text)]
+    [_ #:when (not reachable?) #f]
+    [_ #:when (pair? (branch-incoming branch))
+       (list 'incoming (format "Pull ~a" (count-of (branch-incoming branch))) 'outlined "Show the commits to pull")]
+    [_ #:when (not (branch-destination branch))
+       (list 'outgoing "Publish" 'outlined "Show the commits, and create the branch on the remote")]
+    [_ #:when (pair? (branch-outgoing branch))
+       (list 'outgoing (format "Push ~a" (count-of (branch-outgoing branch))) 'outlined "Show the commits to push")]
+    [(cons 'told text) (list 'incoming (string-append "✓ " text) 'outlined "Look for new commits on the remote")]
+    [_ (list 'incoming "Fetch" 'outlined "Look for new commits on the remote")]))
+
+(define (failure-items type failure left right middle)
+  (define room (max 0 (- right left)))
+  (list (words left middle (shorten type 'small failure room 'end) 'small 'danger)
+        (tipped left (- middle 11) room 22 (tip failure #f))
+        (target left (- middle 11) room 22 'failure)))
 
 (define (empty-items type why can-initialize? hovered width top)
   (define lines (wrapped-words type why margin top (max 1 (- width (* 2 margin))) 'ui 'dim))
@@ -123,10 +122,10 @@
 
 (define (bulk-items type count staged width)
   (define height (row-height type))
-  (define middle (+ header-height (/ height 2)))
+  (define middle (/ height 2))
   (list (checkbox margin middle checkbox-size staged)
         (words name-left middle (if (= count 1) "1 file" (format "~a files" count)) 'ui 'dim)
-        (target 0 header-height width height 'all)))
+        (target 0 0 width height 'all)))
 
 (define (change-items type changed selected? hovered top width)
   (match-define (change kind staged filename renamed-from) changed)
@@ -178,10 +177,8 @@
                   #:why-empty #f #:can-initialize? #f))
   (define (flatten-clips items)
     (append-map (λ (item) (if (clip? item) (flatten-clips (clip-items item)) (list item))) items))
-  (define (color-of text items)
-    (for/first ([item (flatten-clips items)] #:when (and (words? item) (equal? (words-text item) text)))
-      (words-color item)))
-  (define list-top (+ header-height (row-height fixed)))
+  (define list-top (row-height fixed))
+  (define branch-top (- 400 header-height 1))
 
   (test-case "only visible rows are laid out, wherever the list is scrolled"
     (define-values (viewport content) (changes-extent fixed changes 400))
@@ -189,15 +186,36 @@
       (define rows (filter (λ (item) (and (target? item) (row? (target-value item)))) (flatten-clips (view #:scroll scroll))))
       (check-true (<= (length rows) (add1 (ceiling (/ viewport (row-height fixed))))))
       (check-true (<= (target-y (first rows)) list-top))
-      (check-true (>= (+ (target-y (last rows)) (target-height (last rows))) (sub1 400)))))
+      (check-true (>= (+ (target-y (last rows)) (target-height (last rows))) branch-top))))
 
-  (test-case "the counts of commits are controls, dimmed when there is nothing to do"
-    (check-equal? (color-of "↑1" (view)) 'accent-text)
-    (check-equal? (color-of "↓0" (view)) 'faint)
-    (define new-branch (struct-copy branch tracked [destination #f] [outgoing '()]))
-    (check-equal? (color-of "↑ Publish" (view #:branch new-branch)) 'accent-text)
-    (check-equal? (color-of "↑0" (view #:branch (struct-copy branch new-branch [remote? #f]))) 'faint)
-    (define values-in-header
-      (remove-duplicates (filter symbol? (for/list ([x 300]) (target-at (view #:status '(failed . "Push failed")) x 10)))))
-    (check-equal? values-in-header '(outgoing incoming failure))
-    (check-equal? (count (λ (item) (and (fill? item) (eq? (fill-color item) 'hovered))) (view #:hovered 'incoming)) 1)))
+  (define (buttons #:branch [branch tracked] #:status [status #f])
+    (define items (view #:branch branch #:status status))
+    (for/list ([item (in-list items)] #:when (and (tipped? item) (> (tipped-y item) branch-top)))
+      (define label
+        (for/first ([inner (in-list items)]
+                    #:when (and (words? inner) (<= (tipped-x item) (words-x inner) (+ (tipped-x item) (tipped-width item)))
+                                (> (words-middle inner) branch-top)))
+          (words-text inner)))
+      (cons label (target-at items (+ (tipped-x item) 3) (+ (tipped-y item) 3)))))
+  (define (with #:ahead [ahead 0] #:behind [behind 0] #:destination [destination "origin/develop"]
+                #:remote? [remote? #t] #:detached? [detached? #f])
+    (define (commits count) (for/list ([i count]) (commit "a" "b" "c")))
+    (branch "develop" detached? remote? destination destination (commits ahead) (commits behind)))
+
+  (test-case "the button next to the branch is what can be done with the remote"
+    (check-equal? (buttons #:branch (with)) '(("Fetch" . incoming)))
+    (check-equal? (buttons #:branch (with #:ahead 2)) '(("Push 2" . outgoing)))
+    (check-equal? (buttons #:branch (with #:behind 1)) '(("Pull 1" . incoming)))
+    (check-equal? (buttons #:branch (with #:ahead 2 #:behind 1)) '(("Pull 1" . incoming)))
+    (check-equal? (buttons #:branch (with #:destination #f)) '(("Publish" . outgoing))))
+
+  (test-case "without a remote or a branch there is no button"
+    (check-equal? (buttons #:branch (with #:remote? #f #:destination #f #:ahead 3)) '())
+    (check-equal? (buttons #:branch (with #:detached? #t #:destination #f)) '()))
+
+  (test-case "the button tells what is going on and how it ended, only then it can be clicked again"
+    (check-equal? (buttons #:branch (with) #:status '(working . "Fetching…")) '(("Fetching…" . #f)))
+    (check-equal? (buttons #:branch (with) #:status '(told . "Up to date")) '(("✓ Up to date" . incoming))))
+
+  (test-case "a failure is told next to the branch, the button stays"
+    (check-equal? (buttons #:status '(failed . "Push failed")) '(("Push failed" . failure) ("Push 1" . outgoing)))))
