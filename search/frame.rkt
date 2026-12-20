@@ -126,6 +126,7 @@
            "../test-preferences.rkt")
 
   (isolate-preferences!)
+  (preferences:set 'framework:exit-when-no-frames #f)
 
   (define searched-text% (searched-text-mixin (text:searching-mixin racket:text%)))
   (define searched-frame%
