@@ -19,6 +19,7 @@
          discard!
          read-diff
          fetch!
+         fetch-unattended!
          push!
          pull!)
 
@@ -194,6 +195,12 @@
 
 (define (fetch! root)
   (git-output root "fetch"))
+(define (fetch-unattended! root)
+  (define ssh (or (getenv "GIT_SSH_COMMAND") (git-answer root "config" "core.sshCommand") "ssh"))
+  (parameterize ([current-environment-variables (environment-variables-copy (current-environment-variables))])
+    (putenv "GIT_TERMINAL_PROMPT" "0")
+    (putenv "GIT_SSH_COMMAND" (string-append ssh " -o BatchMode=yes"))
+    (fetch! root)))
 (define (push! root)
   (git-output root "-c" "push.autoSetupRemote=true" "push"))
 (define (pull! root)

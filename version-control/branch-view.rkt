@@ -9,16 +9,12 @@
 
 (define branch-icon-size 15)
 (define arrow-room 14)
+(define arrow-padding 7)
+(define arrow-height 24)
 
 (define (branch-view type width #:branch branch #:shown shown #:status status #:hovered hovered)
   (define middle (/ header-height 2))
-  (define button-items
-    (match (remote-button branch status)
-      [(list value label look explanation)
-       (button type label (- width margin) middle value #:tip (tip explanation #f) #:look look
-               #:hovered (if (eq? value shown) value hovered))]
-      [#f '()]))
-  (define button-left (if (null? button-items) (- width margin) (- (fill-x (first button-items)) 6)))
+  (define-values (button-items button-left) (remote-items type branch shown status hovered (- width margin) middle))
   (define name-left (+ margin branch-icon-size 6))
   (define room (max 0 (- button-left name-left 4 arrow-room)))
   (define failure (match status [(cons 'failed text) text] [_ #f]))
@@ -41,21 +37,43 @@
        '())
    button-items))
 
-(define (remote-button branch status)
-  (define (count-of commits) (if (= (length commits) most-commits) "1000+" (length commits)))
+(define (remote-items type branch shown status hovered right middle)
+  (define-values (incoming outgoing destination)
+    (values (branch-incoming branch) (branch-outgoing branch) (branch-destination branch)))
   (define reachable? (and (branch-remote? branch) (not (branch-detached? branch))))
+  (define (look-at value) (if (eq? value shown) value hovered))
+  (define (count-of commits) (if (= (length commits) most-commits) "1000+" (length commits)))
+  (define (note text)
+    (define left (- right ((type-measure type) 'small text)))
+    (values (list (words left middle text 'small 'dim)) (- left 6)))
   (match status
-    [(cons 'working text) (list #f text 'disabled text)]
-    [(cons 'told text) #:when (not reachable?) (list #f text 'disabled text)]
-    [_ #:when (not reachable?) #f]
-    [_ #:when (pair? (branch-incoming branch))
-       (list 'incoming (format "Pull ~a" (count-of (branch-incoming branch))) 'outlined "Show the commits to pull")]
-    [_ #:when (not (branch-destination branch))
-       (list 'outgoing "Publish" 'outlined "Show the commits, and create the branch on the remote")]
-    [_ #:when (pair? (branch-outgoing branch))
-       (list 'outgoing (format "Push ~a" (count-of (branch-outgoing branch))) 'outlined "Show the commits to push")]
-    [(cons 'told text) (list 'incoming text 'outlined "Look for new commits on the remote")]
-    [_ (list 'incoming "Fetch" 'outlined "Look for new commits on the remote")]))
+    [(cons 'working text) (note text)]
+    [(cons 'told text) #:when (and (null? incoming) (or (null? outgoing) (not reachable?))) (note text)]
+    [_ #:when (not reachable?) (values '() right)]
+    [_
+     (define up
+       (cond
+         [(not destination) (arrow-items type "↑" right middle 'outgoing "Publish: create this branch on the remote" (look-at 'outgoing))]
+         [(pair? outgoing)
+          (arrow-items type (format "↑ ~a" (count-of outgoing)) right middle 'outgoing "Show the commits to push" (look-at 'outgoing))]
+         [else (arrow-items type "↑" right middle #f "Nothing to push" #f)]))
+     (define up-left (tipped-x (findf tipped? up)))
+     (define down
+       (if (pair? incoming)
+           (arrow-items type (format "↓ ~a" (count-of incoming)) (- up-left 4) middle 'incoming "Show the commits to pull" (look-at 'incoming))
+           (arrow-items type "↓" (- up-left 4) middle #f "Nothing to pull" #f)))
+     (values (append down up) (- (tipped-x (findf tipped? down)) 6))]))
+
+(define (arrow-items type label right middle value explanation hovered)
+  (define width (+ ((type-measure type) 'ui label) (* 2 arrow-padding)))
+  (define-values (left top) (values (- right width) (- middle (/ arrow-height 2))))
+  (append (if value
+              (list (fill left top width arrow-height 5 'border)
+                    (fill (+ left 1) (+ top 1) (- width 2) (- arrow-height 2) 4 (if (eq? hovered value) 'hovered 'background))
+                    (target left top width arrow-height value))
+              '())
+          (list (words (+ left arrow-padding) middle label 'ui (if value 'text 'faint))
+                (tipped left top width arrow-height (tip explanation #f)))))
 
 (define (failure-items type failure left right middle)
   (define room (max 0 (- right left)))
@@ -83,20 +101,28 @@
     (define (commits count) (for/list ([i count]) (commit "a" "b" "c")))
     (branch "develop" detached? remote? destination destination (commits ahead) (commits behind)))
 
-  (test-case "the button next to the branch is what can be done with the remote"
-    (check-equal? (buttons #:branch (with)) '(("Fetch" . incoming)))
-    (check-equal? (buttons #:branch (with #:ahead 2)) '(("Push 2" . outgoing)))
-    (check-equal? (buttons #:branch (with #:behind 1)) '(("Pull 1" . incoming)))
-    (check-equal? (buttons #:branch (with #:ahead 2 #:behind 1)) '(("Pull 1" . incoming)))
-    (check-equal? (buttons #:branch (with #:destination #f)) '(("Publish" . outgoing))))
+  (test-case "the arrows count the commits to pull and to push, without any they cannot be clicked"
+    (check-equal? (buttons #:branch (with)) '(("↓" . #f) ("↑" . #f)))
+    (check-equal? (buttons #:branch (with #:ahead 2)) '(("↓" . #f) ("↑ 2" . outgoing)))
+    (check-equal? (buttons #:branch (with #:behind 1)) '(("↓ 1" . incoming) ("↑" . #f)))
+    (check-equal? (buttons #:branch (with #:ahead 2 #:behind 1)) '(("↓ 1" . incoming) ("↑ 2" . outgoing))))
 
-  (test-case "without a remote or a branch there is no button"
+  (test-case "a branch that was never pushed can be published"
+    (check-equal? (buttons #:branch (with #:destination #f)) '(("↓" . #f) ("↑" . outgoing))))
+
+  (test-case "without a remote or a branch there are no arrows"
     (check-equal? (buttons #:branch (with #:remote? #f #:destination #f #:ahead 3)) '())
     (check-equal? (buttons #:branch (with #:detached? #t #:destination #f)) '()))
 
-  (test-case "the button tells what is going on and how it ended, only then it can be clicked again"
-    (check-equal? (buttons #:branch (with) #:status '(working . "Fetching…")) '(("Fetching…" . #f)))
-    (check-equal? (buttons #:branch (with) #:status '(told . "Up to date")) '(("Up to date" . incoming))))
+  (define (told branch status)
+    (define items (branch-view fixed 300 #:branch branch #:shown 'diff #:status status #:hovered #f))
+    (for/list ([item (in-list items)] #:when (and (words? item) (eq? (words-font item) 'small))) (words-text item)))
 
-  (test-case "a failure is told next to the branch, the button stays"
-    (check-equal? (buttons #:status '(failed . "Push failed")) '(("Push failed" . failure) ("Push 1" . outgoing)))))
+  (test-case "what is going on takes the place of the arrows, how it ended only while there is nothing to do"
+    (check-equal? (buttons #:branch (with #:ahead 1) #:status '(working . "Pushing…")) '())
+    (check-equal? (told (with #:ahead 1) '(working . "Pushing…")) '("Pushing…"))
+    (check-equal? (told (with) '(told . "Pushed")) '("Pushed"))
+    (check-equal? (buttons #:branch (with #:behind 1) #:status '(told . "Pushed")) '(("↓ 1" . incoming) ("↑" . #f))))
+
+  (test-case "a failure is told next to the branch, the arrows stay"
+    (check-equal? (buttons #:status '(failed . "Push failed")) '(("Push failed" . failure) ("↓" . #f) ("↑ 1" . outgoing)))))

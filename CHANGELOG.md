@@ -14,10 +14,10 @@
     a checkbox stages and unstages, a dash means partly staged
   - a click on the branch lists the branches: type to narrow them, enter switches to the selected one,
     or creates a branch with the typed name
-  - the button next to the branch fetches, and lists the commits to push or to pull, another one goes ahead;
-    when there are none, a few words next to the branch say so and the code stays;
-  - a project that is not a git repository says so, a button initializes one;
-    a branch that was never pushed is published
+  - ↓ and ↑ next to the branch count the commits to pull and to push, a click lists them, a button above the list goes ahead;
+    new commits on the remote are looked for every few minutes
+  - a project that is not a git repository says so, a button initializes one
+  - ↑ also publishes a branch that was never pushed
   - up and down choose a file, space stages it, enter or a double click opens it, c+enter commits
   - "Discard all…" replaces "clean up", a right click discards one file; both ask first and name the files,
     ignored files stay even when the change to `.gitignore` is discarded

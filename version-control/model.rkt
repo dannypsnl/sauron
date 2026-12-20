@@ -18,7 +18,8 @@
 
 (define model%
   (class object%
-    (init-field post on-change [on-show void] [on-hide void])
+    (init-field post on-change [on-show void] [on-hide void]
+                [fetch-every #f] [now current-inexact-milliseconds])
     (super-new)
 
     (define current #f)
@@ -31,6 +32,7 @@
     (define fetched-for #f)
     (define notice #f)
     (define steps-taken 0)
+    (define last-fetch #f)
     (define last-failure #f)
     (define local-activity #f)
     (define remote-activity #f)
@@ -127,7 +129,22 @@
       (unless remote-activity
         (show-fetched!))
       (when awaited-direction
-        (show-commits! awaited-direction)))
+        (show-commits! awaited-direction))
+      (when (fetch-due?)
+        (fetch-in-background!)))
+
+    (define/private (fetch-due?)
+      (and fetch-every
+           (not remote-activity)
+           (branch-remote? (repository-branch current))
+           (match last-fetch
+             [(cons root time) (or (not (equal? root (repository-root current))) (>= (- (now) time) fetch-every))]
+             [#f #t])))
+
+    (define/private (fetch-in-background!)
+      (define root (repository-root current))
+      (set! last-fetch (cons root (now)))
+      (run-on network-worker (λ () (fetch-unattended! root)) (λ (_) (refresh!)) void))
 
     (define/private (reselected listed position)
       (define (same? changed)
@@ -701,6 +718,41 @@
     (check-false (send model get-failure))
     (check-equal? (send model get-notice) notice)
     model)
+
+  (define (colleague-pushes name)
+    (parameterize ([current-directory (simplify-path (build-path (current-directory) 'up "colleague"))])
+      (commit-file name)
+      (git "push" "origin" "main")))
+
+  (test-case "new commits on the remote are noticed without asking, but not more often than set"
+    (call-with-clone #:behind '("a")
+      (λ ()
+        (define time 0)
+        (define model
+          (new model% [post (λ (thunk) (async-channel-put posted thunk))] [on-change void]
+               [fetch-every 1000] [now (λ () time)]))
+        (define (incoming-after passed)
+          (set! time (+ time passed))
+          (send model refresh!)
+          (settle! model)
+          (length (branch-incoming (repository-branch (send model get-repository)))))
+        (check-equal? (incoming-after 0) 1)
+        (colleague-pushes "b")
+        (check-equal? (incoming-after 999) 1)
+        (check-equal? (incoming-after 1) 2)
+        (check-equal? (send model get-shown) 'diff)
+        (check-false (send model get-notice)))))
+
+  (test-case "a background fetch that fails says nothing"
+    (call-with-clone #:ahead '("a")
+      (λ ()
+        (git "remote" "set-url" "origin" "missing")
+        (define model
+          (new model% [post (λ (thunk) (async-channel-put posted thunk))] [on-change void] [fetch-every 1000]))
+        (send model refresh!)
+        (settle! model)
+        (check-false (send model get-failure))
+        (check-equal? (length (branch-outgoing (repository-branch (send model get-repository)))) 1))))
 
   (test-case "when there is nothing to push or pull, a few words say so and no page is opened"
     (call-with-clone

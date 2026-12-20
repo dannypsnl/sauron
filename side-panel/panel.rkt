@@ -9,6 +9,9 @@
          "../version-control/model.rkt"
          "../version-control/panel.rkt")
 
+(define fetch-every (* 3 60 1000))
+(define refresh-every (* 60 1000))
+
 (define side-panel%
   (class (drawing-mixin vertical-panel%)
     (init-field open-file switch-project! focus-code! get-editors get-code-panel)
@@ -29,7 +32,7 @@
       (new file-tree-panel% [parent content] [open-file (λ (path) (show-code!) (open-file path))]
            [switch-project! switch-project!] [leave! (λ () (leave!))] [get-editors get-editors]))
     (define model
-      (new model% [post (λ (act) (queue-callback act))]
+      (new model% [post (λ (act) (queue-callback act))] [fetch-every fetch-every]
            [on-change (λ ()
                         (send changes redraw-all!)
                         (when page (send page redraw-all!)))]
@@ -58,10 +61,12 @@
 
     (define/public (open!)
       (set! open? #t)
+      (send refresher start refresh-every)
       (open-drawing!)
       (send (if (eq? shown 'files) files changes) open!))
     (define/public (rest!)
       (set! open? #f)
+      (send refresher stop)
       (show-code!)
       (send files rest!))
     (define/public (close!)
@@ -75,6 +80,7 @@
     (define/public (refresh!)
       (when (and open? (eq? shown 'changes))
         (send model refresh!)))
+    (define refresher (new timer% [notify-callback (λ () (refresh!))]))
     (define (project-changed! _key _project) (queue-callback (λ () (refresh!))))
     (preferences:add-callback 'current-project project-changed! #t)
 
