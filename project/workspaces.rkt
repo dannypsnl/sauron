@@ -4,7 +4,6 @@
 (provide get-workspaces
          add-workspace!
          remove-workspace!
-         rename-workspace!
          workspace-index
          folder-key)
 (require racket/list
@@ -47,10 +46,6 @@
 (define (remove-workspace! dir)
   (define d (folder-key dir))
   (preferences:set key (filter-not (λ (w) (equal? (folder-key (second w)) d)) (get-workspaces))))
-
-;;; rename-workspace! : natural string -> void
-(define (rename-workspace! n name)
-  (preferences:set key (list-update (get-workspaces) n (λ (w) (list name (second w))))))
 
 (module+ test
   (require rackunit
