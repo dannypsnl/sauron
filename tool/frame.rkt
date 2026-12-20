@@ -84,6 +84,8 @@
           (send tab-row take-tabs! panel))
         (send side-panel follow! (send (send (get-current-tab) get-defs) get-filename))
         (send side-panel refresh!))
+      (define/override (on-subwindow-char receiver event)
+        (send side-panel press-key! receiver event (λ () (super on-subwindow-char receiver event))))
       (define/override (update-save-button)
         (super update-save-button)
         (unless (send (send (get-current-tab) get-defs) is-modified?)

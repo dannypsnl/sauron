@@ -113,10 +113,16 @@
         (set! page-shown? #t)
         (swap! code page)
         (send page open-drawing!)))
+    (define (inside? window area)
+      (and window area (or (eq? window area) (inside? (send window get-parent) area))))
     (define (in-page?)
       (and page-shown?
-           (let inside? ([window (send (get-top-level-window) get-edit-target-window)])
-             (and window (or (eq? window page) (inside? (send window get-parent)))))))
+           (inside? (send (get-top-level-window) get-edit-target-window) page)))
+    (define/public (press-key! receiver event otherwise)
+      (cond
+        [(not (or (inside? receiver this) (inside? receiver page))) (otherwise)]
+        [(not (or (send event get-meta-down) (send event get-control-down))) #f]
+        [else (or (and (eq? shown 'changes) (send changes press-key! receiver event)) (otherwise))]))
     (define/public (show-code!)
       (when page-shown?
         (set! page-shown? #f)
@@ -280,6 +286,32 @@
         (settle! side-panel)
         (check-equal? (right-side) '(tabs page))
         (check-equal? (send (send side-panel get-model) get-shown) 'outgoing))))
+
+  (test-case "keys bound for code do not take what is typed into the panel, nor its own shortcuts"
+    (call-with-side-panel '("a")
+      (λ (side-panel right-side _events)
+        (define mac? (eq? (system-type) 'macosx))
+        (define (taken-by-code? receiver key #:command? [command? #f])
+          (define taken? #f)
+          (send side-panel press-key! receiver
+                (new key-event% [key-code key] [meta-down (and command? mac?)] [control-down (and command? (not mac?))])
+                (λ () (set! taken? #t) #t))
+          taken?)
+        (define (field-of editor) (send editor get-canvas))
+        (check-false (taken-by-code? (field-of (send (send side-panel get-files) get-search)) #\())
+        (show-changes! side-panel)
+        (define model (send side-panel get-model))
+        (send model toggle-all!)
+        (settle! side-panel)
+        (define message (send (send side-panel get-changes) get-message))
+        (check-false (taken-by-code? (field-of message) #\())
+        (send message insert "first")
+        (check-false (taken-by-code? (field-of message) #\return #:command? #t))
+        (settle! side-panel)
+        (check-equal? (git "log" "--format=%s") "first\n")
+        (check-true (taken-by-code? (field-of message) #\m #:command? #t))
+        (define code (last (send (send side-panel get-parent) get-children)))
+        (check-true (taken-by-code? code #\()))))
 
   (test-case "a file that was changed elsewhere is listed after a refresh, not while files are shown"
     (call-with-side-panel '("a")
