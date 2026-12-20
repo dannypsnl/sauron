@@ -28,18 +28,18 @@
 
     (define/public (show! new)
       (define text (if new (code-text new) ""))
+      (begin-edit-sequence #f #f)
       (unless (string=? text shown)
         (set! shown text)
         (set! loading? #t)
-        (begin-edit-sequence #f #f)
         (erase)
         (insert text 0)
-        (end-edit-sequence)
         (set! loading? #f))
       (set-padding (if new (+ left-of-number (width-of (add1 (last-line))) right-of-number) 0) 0 0 0)
       (set! marks (if new (filter mark-end (code-marks new)) '()))
       (set! selected (and new (code-selected new)))
       (set-position (if selected (mark-start selected) 0))
+      (end-edit-sequence)
       (center!)
       (repaint!))
 
@@ -154,6 +154,17 @@
     (define right (box 0))
     (send preview position-location (+ start 4) right #f)
     (check-true (< (get-field scrolled-to-x screen) (unbox right) (+ 400 (get-field scrolled-to-x screen)))))
+
+  (test-case "another file replaces the marks of the last one"
+    (define preview (new preview%))
+    (define repainting-screen%
+      (class test-screen%
+        (super-new)
+        (define/override (needs-update x y width height)
+          (send preview refresh x y width height 'no-caret #f))))
+    (send preview set-admin (new repainting-screen%))
+    (show! preview "(define (f x) x)\n" 9 10)
+    (check-not-exn (λ () (show! preview "a\nb\nc\nd\ne\nf\ng\nh\n" 0 1))))
 
   (test-case "the preview cannot be edited"
     (define-values (preview _screen) (open-preview))
