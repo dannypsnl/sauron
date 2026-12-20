@@ -45,9 +45,11 @@
         (make-pane-canvas parent pane (λ () painter) tips #:takes-focus? takes-focus?
                           #:on-error (λ (e) (queue-callback (λ () (show-unavailable! (exn-message e)))))
                           #:on-double-click double-click #:on-right-click right-click))
-      (set! canvases (cons canvas canvases))
-      (set! panes (cons pane panes))
+      (keep-canvas! canvas pane)
       canvas)
+    (define/public (keep-canvas! canvas pane)
+      (set! canvases (cons canvas canvases))
+      (set! panes (cons pane panes)))
 
     (define/public (redraw! canvas)
       (when (memq canvas canvases)

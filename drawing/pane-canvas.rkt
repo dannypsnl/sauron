@@ -1,6 +1,8 @@
 #lang racket/gui
 
 (provide make-painter
+         present
+         presses-counter
          make-pane-canvas)
 
 (require (only-in skia canvas-save! canvas-scale! canvas-restore! skia-check!)
@@ -31,6 +33,19 @@
               (current-inexact-milliseconds)))
   (canvas-restore! canvas))
 
+(define (presses-counter)
+  (define last-press #f)
+  (define count 0)
+  (λ (event most)
+    (define press (list (send event get-time-stamp) (send event get-x) (send event get-y)))
+    (define near?
+      (and last-press
+           (for/and ([before last-press] [now press] [limit (list double-click-time 4 4)])
+             (< (abs (- now before)) limit))))
+    (set! count (if (and near? (< count most)) (add1 count) 1))
+    (set! last-press press)
+    count))
+
 (define pane-canvas%
   (class gpu-canvas%
     (init-field pane get-painter tips double-click right-click)
@@ -41,15 +56,8 @@
                            (request-gpu-render)))])
     (wheel-event-mode 'fraction)
 
-    (define last-press #f)
-    (define (double? event)
-      (define press (list (send event get-time-stamp) (send event get-x) (send event get-y)))
-      (define near?
-        (and last-press
-             (for/and ([before last-press] [now press] [limit (list double-click-time 4 4)])
-               (< (abs (- now before)) limit))))
-      (set! last-press (if near? #f press))
-      near?)
+    (define count-presses (presses-counter))
+    (define (double? event) (= 2 (count-presses event 2)))
 
     (define/override (on-event event)
       (define-values (x y) (values (send event get-x) (send event get-y)))
