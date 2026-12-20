@@ -110,8 +110,9 @@
     (define/override (on-subwindow-char receiver event)
       (send tips dismiss!)
       (cond
+        [(press-key! receiver event) #t]
         [(or (pressed? escape event) (pressed? close-window event)) (dismiss!) #t]
-        [else (or (press-key! receiver event) (super on-subwindow-char receiver event))]))
+        [else (super on-subwindow-char receiver event)]))
     (define/override (on-activate active?)
       (super on-activate active?)
       (unless active?
