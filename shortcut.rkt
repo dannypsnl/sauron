@@ -113,13 +113,13 @@
     (when shift-focus? (send (send ints get-canvas) focus))
     (send ints do-submission)))
 
-;;; c+r rename identifier
-(cmd/ctrl+ "r"
-           (when-code-editor
-             (λ (editor event)
-               (unless (and (object-method-arity-includes? editor 'rename-at-cursor 0)
-                            (send editor rename-at-cursor))
-                 (send-command "Rename Identifier" editor event)))))
+;;; f2 rename identifier
+(keybinding "f2"
+            (when-code-editor
+              (λ (editor event)
+                (unless (and (object-method-arity-includes? editor 'rename-at-cursor 0)
+                             (send editor rename-at-cursor))
+                  (send-command "Rename Identifier" editor event)))))
 ;;; c+s save file
 (cmd/ctrl+ "s"
            (λ (editor event)
@@ -151,7 +151,7 @@
                           [end (send editor line-end-position end-line)])
                      (send editor set-position start end)))
                  (send-command "cut-clipboard" editor event)))))
-;;; c+b
+;;; c+click
 ; 1. jump to definition (on a binding/reference)
 ; 2. show references of current definition (on a definition)
 (define (jump-to-definition-or-references editor event)
@@ -172,8 +172,14 @@
             (<= (send editor get-start-position) start-pos (send editor get-end-position))))
      (when (and filename stayed? (not (analyzed? filename)))
        (show-not-analyzed filename))]))
-(cmd/ctrl+ "b" (when-code-editor jump-to-definition-or-references))
-(cmd/ctrl+ "leftbutton" (when-code-editor jump-to-definition-or-references))
+(define (jump-from-click editor event)
+  (define-values (x y) (send editor dc-location-to-editor-location (send event get-x) (send event get-y)))
+  (define on-text? (box #f))
+  (define clicked (send editor find-position x y #f on-text?))
+  (send editor set-position clicked)
+  (when (unbox on-text?)
+    (jump-to-definition-or-references editor event)))
+(cmd/ctrl+ "leftbutton" (when-code-editor jump-from-click))
 (cmd/ctrl+ "s:b"
            (λ (editor event)
              (define frame (receiver-frame editor))

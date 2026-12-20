@@ -16,9 +16,9 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+s+k} list the commits to push}
  @item{@litchar{c+s+p} list the commits to pull}
  ;;; refactor
- @item{@litchar{c+r} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
+ @item{@litchar{f2} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
- @item{@litchar{c+b} or @litchar{<click>} jump to definition if cursor is on a reference/binding; open the @secref["references"] window if cursor is on a definition}
+ @item{@litchar{c+<click>} on a reference/binding jump to definition; on a definition open the @secref["references"] window}
  @item{@litchar{c+s+b} jump back to previous position}
  ;;; open document
  @item{@litchar{c+d} open documentation}
@@ -38,15 +38,15 @@ Editor can auto formatting your racket file.
 
 @section[#:tag "references"]{References}
 
-@litchar{c+b} on a definition opens a window with the references to it. The left side lists them by file with their line numbers, the right side shows the code around the selected one. The window needs a GPU; when it cannot be used, the window tells why.
+@litchar{c+<click>} on a definition opens a window with the references to it. The left side lists them by file with their line numbers, the right side shows the code around the selected one. The window needs a GPU; when it cannot be used, the window tells why.
 
 @itemlist[
  @item{@litchar{<up>}/@litchar{<down>} select a reference and preview it}
  @item{@litchar{<enter>} or double click jump to it, the window stays open}
- @item{@litchar{<esc>} or @litchar{c+b} close the window}
+ @item{@litchar{<esc>} close the window}
  ]
 
-@litchar{c+b} on another definition refills the same window. The definition itself is not listed.
+@litchar{c+<click>} on another definition refills the same window. The definition itself is not listed.
 
 References come from the last analysis of the saved files. If a file has changed since, a reference is shown where its line is now; when the line itself has changed, its text is dimmed and the preview says so. While the project is still being analyzed, the line above the list tells how many files are left.
 
@@ -96,7 +96,7 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
  @item{type to filter by name or folder}
  @item{@litchar{up} and @litchar{down} select, @litchar{enter} or a click opens}
  @item{@litchar{c+backspace} removes the selected project from the list, its folder is kept}
- @item{@litchar{c+r} renames the selected project in the list, its folder keeps its name}
+ @item{@litchar{f2} renames the selected project in the list, its folder keeps its name}
  @item{@litchar{c+o} opens a folder and adds it to the list}
  @item{@litchar{c+n} creates a project}
  ]
@@ -111,6 +111,7 @@ The left side of DrRacket shows the files of the current project, @litchar{c+y} 
  @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}
  @item{@litchar{up} and @litchar{down} select, @litchar{right} and @litchar{left} open and close a folder}
  @item{@litchar{enter} or a double click opens a file}
+ @item{@litchar{f2} renames the selected file or folder}
  ]
 
 A right click offers:

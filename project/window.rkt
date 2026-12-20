@@ -346,7 +346,7 @@
        (check-equal? (shown window) '("/work/app"))
        (check-equal? (send (send window get-search) get-text) "ap"))))
 
-  (test-case "cmd+r renames the selected project, an empty name changes nothing"
+  (test-case "f2 renames the selected project, an empty name changes nothing"
     (define answer " game ")
     (call-with-window
      #:workspaces (list app-in-work app-in-play)
@@ -354,13 +354,13 @@
      (λ (window)
        (define (names) (map project-name (get-field found (send window get-switcher))))
        (press! window 'down)
-       (press! window #\r #:command? #t)
+       (press! window 'f2)
        (check-equal? (names) '("app" "game"))
        (check-equal? (project-path (get-field selected (send window get-switcher))) "/play/app")
        (press! window 'up)
        (for ([nothing (list "  " #f)])
          (set! answer nothing)
-         (press! window #\r #:command? #t))
+         (press! window 'f2))
        (check-equal? (names) '("app" "game")))))
 
   (test-case "escape and cmd+m close the window, opening it again clears the search"

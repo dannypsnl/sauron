@@ -15,6 +15,7 @@
 (define search-height 40)
 (define open-key (shortcut #\return))
 (define leave-key (shortcut 'escape))
+(define rename-key (shortcut 'f2))
 
 (define (ask-name parent title name valid?)
   (get-text-from-user title "Name:" parent name #:validate valid?))
@@ -87,7 +88,7 @@
         (new menu-item% [parent menu] [label label] [callback (λ (_item _event) (action))]))
       (add! "New File…" (λ () (create! "New File" create-file!)))
       (add! "New Folder…" (λ () (create! "New Folder" make-directory)))
-      (define project? (or (not chosen) (equal? (entry-path chosen) (get-field root tree))))
+      (define project? (or (not chosen) (project-itself? chosen)))
       (unless project?
         (new separator-menu-item% [parent menu])
         (add! "Rename…" (λ () (rename! (entry-path chosen))))
@@ -120,6 +121,12 @@
           (when (file-exists? path)
             (open-file path)))))
 
+    (define (project-itself? chosen)
+      (equal? (entry-path chosen) (get-field root tree)))
+    (define (rename-selected!)
+      (define shown (send tree selected-row))
+      (unless (or (not shown) (project-itself? (row-entry shown)))
+        (rename! (entry-path (row-entry shown)))))
     (define (rename! path)
       (define-values (folder old-name _folder?) (split-path path))
       (define old (path->string old-name))
@@ -161,6 +168,7 @@
       (cond
         [(pressed? open-key event) (press open-selected!)]
         [(pressed? leave-key event) (if nothing-typed? (leave!) (send search fill! "")) #t]
+        [(pressed? rename-key event) (press rename-selected!)]
         [(eq? key 'up) (press (λ () (send tree move! -1)))]
         [(eq? key 'down) (press (λ () (send tree move! 1)))]
         [(and nothing-typed? (eq? key 'right)) (press (λ () (send tree step-in!)))]
@@ -297,8 +305,7 @@
     (call-with-panel
      #:name (λ (old) (string-append "new-" old))
      (λ (panel _project _events)
-       (press! panel 'down 'down 'down)
-       (choose! panel "Rename…")
+       (press! panel 'down 'f2 'down 'down 'f2)
        (check-true (eventually? (λ () (equal? (shown panel) '("a.rkt" "new-b.rkt")))))
        (check-equal? (send (send panel get-tree) selected-index) 2)
        (check-false (get-field activity (send panel get-pane))))
