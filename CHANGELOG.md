@@ -57,6 +57,14 @@
 - View, Debugger shows a panel below the code for DrRacket's debugger: the calls, the variables of the chosen call
   and the breakpoints, with buttons to start, pause, step and stop;
   DrRacket's Debug button opens it too
+- a search bar right above the code replaces DrRacket's bar at the bottom of the window;
+  c+f or the magnifier at the right end of the tabs opens and closes it
+  - marks every match, the current one stronger, and counts them; enter goes to the next one, shift+enter to the previous,
+    escape returns to the code
+  - searches while typing, also in large files; selected words are searched for when the bar opens
+  - buttons, with their keys in a tip, to match case, whole words (a whole Racket name) and regular expressions,
+    a bad regular expression is told in the bar
+  - DrRacket's menu items and keys to find work with it
 - the current project is analyzed when DrRacket starts, instead of only after switching to another project,
   references no longer say that files are not analyzed
 - definitions made by macros in other files are no longer taken for definitions of the file that uses them

@@ -1,0 +1,249 @@
+#lang racket/gui
+
+(provide with-search-bar)
+
+(require framework
+         "bar.rkt"
+         "button.rkt"
+         "marks.rkt"
+         "pattern.rkt"
+         "search.rkt")
+
+(define (with-search-bar frame%)
+  (class* frame% (search-host<%>)
+    (define finder (new search% [on-change (λ () (when bar (send bar search-changed!)))]))
+    (define bar #f)
+    (define button #f)
+    (define show-code! void)
+    (define get-code void)
+    (super-new)
+    (inherit get-text-to-search)
+    (define/private (get-focused-text) (or (get-text-to-search) (get-code)))
+
+    (define/public (get-search-bar) bar)
+    (define/public (add-search-bar! tab-row #:get-code get-tab #:show-code! [show-tab! void])
+      (set!-values (get-code show-code!) (values get-tab show-tab!))
+      (set! bar (new search-bar% [parent (send tab-row get-parent)] [style '(deleted)]
+                     [search finder] [leave! (λ () (hide-search))]))
+      (set! button (new search-button% [parent (send tab-row get-end)]
+                        [open? (λ () (not (search-hidden?)))]
+                        [toggle! (λ () (if (search-hidden?) (open-search! #:focus? #t) (hide-search)))])))
+
+    (define/private (selected-words)
+      (define text (get-focused-text))
+      (define selected (send text get-text (send text get-start-position) (send text get-end-position)))
+      (and (non-empty-string? selected) (not (string-contains? selected "\n")) selected))
+
+    (define/private (focus-text! text)
+      (define canvas (send text get-canvas))
+      (when canvas (send canvas focus)))
+
+    (define/private (open-search! #:focus? [focus? #f])
+      (define selected (selected-words))
+      (show-code!)
+      (send bar show! #t)
+      (send button refresh)
+      (send finder search-in! (get-focused-text))
+      (when focus?
+        (when selected (send bar look-for! selected))
+        (send bar focus-field!)))
+
+    (define/override (hide-search)
+      (unless (search-hidden?)
+        (send bar show! #f)
+        (send button refresh)
+        (define text (send finder get-text))
+        (send finder search-in! #f)
+        (focus-text! text)))
+    (define/override (search-hidden?) (not (and bar (send bar shown?))))
+    (define/override (unhide-search focus? #:new-search-string-from-selection? [_from-selection? #f])
+      (when (search-hidden?) (open-search! #:focus? focus?)))
+    (define/override (unhide-search-and-toggle-focus #:new-search-string-from-selection? [_from-selection? #f])
+      (cond
+        [(and (not (search-hidden?)) (send bar focused?))
+         (focus-text! (get-focused-text))]
+        [else (open-search! #:focus? #t)]))
+    (define/override (edit-menu:find-callback _item _event)
+      (if (and (not (search-hidden?)) (send bar focused?))
+          (hide-search)
+          (open-search! #:focus? #t))
+      #t)
+
+    (define/override (search direction)
+      (when (search-hidden?) (open-search!))
+      (if (non-empty-string? (query-text (send finder get-query)))
+          (send finder step! direction)
+          (send bar focus-field!)))
+
+    (define/override (edit-menu:find-case-sensitive-callback _item _event)
+      (send bar act! 'case))
+    (define/override (edit-menu:find-case-sensitive-on-demand item)
+      (send item check (preferences:get 'framework:case-sensitive-search?)))
+
+    (define/public (focus-moved-to! text)
+      (unless (search-hidden?)
+        (send finder search-in! text)))
+    (define/override (change-to-tab tab)
+      (super change-to-tab tab)
+      (focus-moved-to! (get-focused-text)))
+    (define/augment (on-close)
+      (inner (void) on-close)
+      (send finder search-in! #f)
+      (send bar close-canvases!))))
+
+(module+ test
+  (require rackunit
+           "../navigation/tab-row.rkt"
+           "../test-preferences.rkt")
+
+  (isolate-preferences!)
+
+  (define searched-text% (searched-text-mixin (text:searching-mixin racket:text%)))
+  (define searched-frame%
+    (with-search-bar
+     (class frame:searchable%
+       (super-new)
+       (inherit get-area-container get-text-to-search)
+       (define code (get-text-to-search))
+       (define/override (get-editor%) searched-text%)
+       (define/override (show on?) (void))
+       (define/public (change-to-tab _tab) (void)))))
+
+  (define (call-with-frame content use)
+    (define frame (new searched-frame% [filename #f]))
+    (define code (send frame get-editor))
+    (define row (new tab-row% [parent (send frame get-area-container)] [toggle-side-panel! void]))
+    (send frame add-search-bar! row #:get-code (λ () code))
+    (send code insert content)
+    (send code set-position 0)
+    (use frame code (send frame get-search-bar) row)
+    (send frame on-close))
+
+  (define (choose! frame label)
+    (define item
+      (for/first ([item (in-list (send (send frame get-edit-menu) get-items))]
+                  #:when (and (is-a? item labelled-menu-item<%>) (equal? (send item get-plain-label) label)))
+        item))
+    (send item command (new control-event% [event-type 'menu])))
+  (define (settle! bar)
+    (for ([_ 500] #:when (send (get-field search bar) looking?))
+      (sleep 0.01)
+      (let handle-events ()
+        (when (yield) (handle-events)))))
+  (define (press! bar key #:shift? [shift? #f])
+    (send bar on-subwindow-char bar (new key-event% [key-code key] [shift-down shift?]))
+    (settle! bar))
+  (define (selection code)
+    (send code get-text (send code get-start-position) (send code get-end-position)))
+
+  (test-case "Find opens the bar with the selected words and searches for them"
+    (call-with-frame "area shape area"
+      (λ (frame code bar _row)
+        (check-true (send frame search-hidden?))
+        (send code set-position 5 10)
+        (choose! frame "Find")
+        (settle! bar)
+        (check-false (send frame search-hidden?))
+        (check-equal? (send (send bar get-field-editor) get-text) "shape")
+        (check-equal? (selection code) "shape"))))
+
+  (define (field bar) (send (send bar get-field-editor) get-text))
+  (define (type! bar text)
+    (send (send bar get-field-editor) fill! text)
+    (settle! bar))
+  (define (marked code bar)
+    (for/list ([found (send (get-field search bar) get-matches)])
+      (send code get-text (car found) (cdr found))))
+
+  (test-case "a selection over several lines is not searched for"
+    (call-with-frame "area\nshape"
+      (λ (frame code bar _row)
+        (send code select-all)
+        (choose! frame "Find")
+        (check-equal? (field bar) ""))))
+
+  (test-case "selected words are searched for as they are, also while regular expressions are used"
+    (call-with-frame "f.x fax"
+      (λ (frame code bar _row)
+        (send bar act! 'regexp)
+        (send code set-position 0 3)
+        (choose! frame "Find")
+        (settle! bar)
+        (check-equal? (field bar) "f\\.x")
+        (check-equal? (marked code bar) '("f.x")))))
+
+  (test-case "enter and shift+enter go through the matches, escape closes the bar and leaves the caret at the match"
+    (call-with-frame "one two one two one"
+      (λ (frame code bar _row)
+        (choose! frame "Find")
+        (type! bar "one")
+        (press! bar #\return)
+        (check-equal? (send code get-start-position) 8)
+        (press! bar #\return)
+        (press! bar #\return #:shift? #t)
+        (check-equal? (send code get-start-position) 8)
+        (press! bar 'escape)
+        (check-true (send frame search-hidden?))
+        (check-equal? (send code get-start-position) 8)
+        (choose! frame "Find Next")
+        (settle! bar)
+        (check-false (send frame search-hidden?))
+        (check-equal? (send code get-start-position) 16)
+        (choose! frame "Find Previous")
+        (check-equal? (send code get-start-position) 8))))
+
+  (test-case "case is shared by the bar, the menu and the preference"
+    (call-with-frame "Area area"
+      (λ (frame code bar _row)
+        (choose! frame "Find")
+        (type! bar "area")
+        (check-equal? (marked code bar) '("Area" "area"))
+        (choose! frame "Find Case Sensitive")
+        (settle! bar)
+        (check-equal? (marked code bar) '("area"))
+        (send bar act! 'case)
+        (settle! bar)
+        (check-equal? (marked code bar) '("Area" "area"))
+        (check-false (preferences:get 'framework:case-sensitive-search?)))))
+
+  (test-case "the keys of the toggles work in the bar"
+    (call-with-frame "set set!"
+      (λ (frame code bar _row)
+        (define mac? (eq? (system-type 'os) 'macosx))
+        (define (toggle! key)
+          (send bar on-subwindow-char bar
+                (new key-event% [key-code key] [alt-down #t] [meta-down mac?] [control-down (not mac?)]))
+          (settle! bar))
+        (choose! frame "Find")
+        (type! bar "set")
+        (toggle! #\w)
+        (check-equal? (marked code bar) '("set"))
+        (toggle! #\w)
+        (type! bar "set.")
+        (check-equal? (marked code bar) '())
+        (toggle! #\x)
+        (check-equal? (marked code bar) '("set " "set!")))))
+
+  (test-case "the button opens and closes the bar"
+    (call-with-frame "area"
+      (λ (frame code bar row)
+        (define button (first (send (send row get-end) get-children)))
+        (define (click!)
+          (for ([kind '(enter left-down left-up leave)])
+            (send button on-event (new mouse-event% [event-type kind]))))
+        (click!)
+        (check-false (send frame search-hidden?))
+        (click!)
+        (check-true (send frame search-hidden?)))))
+
+  (test-case "another text is searched when the focus moves there, the one before loses its marks"
+    (call-with-frame "area"
+      (λ (frame code bar _row)
+        (define other (new searched-text%))
+        (send other insert "another area")
+        (choose! frame "Find")
+        (type! bar "area")
+        (send frame focus-moved-to! other)
+        (settle! bar)
+        (check-eq? (send (get-field search bar) get-text) other)
+        (check-equal? (marked other bar) '("area"))))))

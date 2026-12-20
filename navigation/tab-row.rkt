@@ -12,21 +12,29 @@
     (super-new [stretchable-height #f] [alignment '(left bottom)])
 
     (define buttons #f)
+    (define end #f)
     (set! buttons (new horizontal-pane% [parent this] [stretchable-width #f] [stretchable-height #f]))
     (new small-button% [parent buttons] [label "Show/Hide Side Panel"] [key side-panel-key]
          [lines '(((6 . 7) (18 . 7)) ((6 . 12) (18 . 12)) ((6 . 17) (18 . 17)))]
          [act! toggle-side-panel!])
     (add-history-buttons! buttons)
+    (set! end (new horizontal-pane% [parent this] [alignment '(right bottom)] [stretchable-height #f]))
+    (define/public (get-end) end)
 
     (define/override (change-children choose)
       (super change-children
              (λ (children)
                (define chosen (choose children))
-               (if buttons (cons buttons (remq buttons chosen)) chosen))))
+               (if end (in-order chosen) chosen))))
+    (define/private (in-order children)
+      (define tabs (remq* (list buttons end) children))
+      (send end stretchable-width (null? tabs))
+      (append (list buttons) tabs (list end)))
 
     (define/public (take-tabs! panel)
       (for ([child (in-list (send panel get-children))] #:when (is-a? child tab-panel%))
-        (send child reparent this)))))
+        (send child reparent this))
+      (change-children values))))
 
 (module+ test
   (require rackunit)
@@ -37,21 +45,23 @@
   (define code (new vertical-panel% [parent frame]))
   (define tabs (new tab-panel% [parent code] [choices '("a" "b")] [style '(no-border)] [stretchable-height #f]))
   (define canvas (new canvas% [parent code]))
-  (define buttons (first (send row get-children)))
+  (match-define (list buttons end) (send row get-children))
 
-  (test-case "the buttons are there without tabs"
-    (check-equal? (send row get-children) (list buttons)))
+  (test-case "without tabs the buttons are at the left and the rest reaches the right side"
+    (check-equal? (send row get-children) (list buttons end))
+    (check-true (send end stretchable-width)))
 
-  (test-case "the tabs move to the right of the buttons, the code stays below"
+  (test-case "the tabs move between the buttons and the right end, the code stays below"
     (send row take-tabs! code)
-    (check-equal? (send row get-children) (list buttons tabs))
+    (check-equal? (send row get-children) (list buttons tabs end))
+    (check-false (send end stretchable-width))
     (check-equal? (send code get-children) (list canvas)))
 
-  (test-case "hiding the tabs and showing them first keeps the buttons first"
+  (test-case "hiding the tabs and showing them first keeps the order"
     (send (send tabs get-parent) change-children (λ (children) (remq tabs children)))
-    (check-equal? (send row get-children) (list buttons))
+    (check-equal? (send row get-children) (list buttons end))
     (send row change-children (λ (children) (cons tabs children)))
-    (check-equal? (send row get-children) (list buttons tabs)))
+    (check-equal? (send row get-children) (list buttons tabs end)))
 
   (test-case "a click on the three lines shows or hides the side panel"
     (define lines (first (send buttons get-children)))

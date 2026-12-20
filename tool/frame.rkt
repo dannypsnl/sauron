@@ -12,6 +12,7 @@
          "../project/projects.rkt"
          "../project/tracker.rkt"
          "../project/window.rkt"
+         "../search/frame.rkt"
          "../side-panel/menu.rkt"
          "../side-panel/panel.rkt"
          "../log.rkt")
@@ -147,21 +148,9 @@
          (λ (direction) (in-side-panel! (λ () (send side-panel show-changes! direction)))))
         (add-history-items! (send this get-show-menu))
 
-        (let ([edit-menu (send this get-edit-menu)])
-          (for ([item (send edit-menu get-items)]
-                #:when (and (is-a? item labelled-menu-item<%>) (equal? "Find" (send item get-label))))
-            (send item delete))
-          (new menu-item% [parent edit-menu]
-            [label "Find"]
-            [callback (λ (c e)
-                        (if (send this search-hidden?)
-                            (send this unhide-search-and-toggle-focus
-                                  #:new-search-string-from-selection? #t)
-                            (send this hide-search)))]
-            ;;; c+f search text
-            [shortcut #\f]
-            [shortcut-prefix (get-default-shortcut-prefix)]))
-
+        (send this add-search-bar! tab-row
+              #:get-code (λ () (send (get-definitions-canvas) get-editor))
+              #:show-code! (λ () (send side-panel show-code!)))
         editors)))
 
   (define (all-definitions)
@@ -170,4 +159,4 @@
                 [tab (in-list (send frame get-tabs))])
       (send tab get-defs)))
 
-  (drracket:get/extend:extend-unit-frame drracket-frame-mixin))
+  (drracket:get/extend:extend-unit-frame (compose1 with-search-bar drracket-frame-mixin)))
