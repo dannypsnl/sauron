@@ -75,8 +75,9 @@
     (define/public (show! on?)
       (send (get-parent) change-children
             (λ (children)
-              (define others (remq this children))
-              (if on? (list* (first others) this (rest others)) others)))
+              (match (remq this children)
+                [(list above below ...) #:when on? (list* above this below)]
+                [others (if on? (list this) others)])))
       (if on? (open-drawing!) (send (get-tips) point-at! #f #f)))
     (define/public (look-for! selected)
       (send asked fill! (if (query-regexp? (send search get-query)) (regexp-quote selected) selected)))

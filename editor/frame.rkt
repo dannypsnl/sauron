@@ -5,6 +5,12 @@
 (require "canvas.rkt"
          "document.rkt"
          "pane.rkt"
+         "searched.rkt"
+         "text.rkt"
+         "../overlay.rkt"
+         "../search/bar.rkt"
+         "../search/keys.rkt"
+         "../search/search.rkt"
          "../drawing/mixin.rkt"
          "../drawing/shortcut.rkt")
 
@@ -18,12 +24,45 @@
     (inherit set-label modified keep-canvas! redraw! get-painter show-unavailable! close-canvases! show)
 
     (define document
-      (new document% [content (if (file-exists? file) (file->string file) "")] [on-change (λ () (show-name!))]))
+      (new document% [content (if (file-exists? file) (file->string file) "")] [on-change (λ () (document-changed!))]))
     (define canvas #f)
     (define content (new vertical-panel% [parent this]))
+    (define above-code (new vertical-panel% [parent content] [stretchable-height #f]))
     (define pane
       (new code-pane% [document document] [redraw (λ () (when canvas (redraw! canvas)))]
-           [post (λ (event) (queue-callback event #f))]))
+           [post (λ (event) (queue-callback event #f))]
+           [marks-between (λ (first-line end-line) (send searched marks-between first-line end-line))]))
+    (define searched
+      (new searched-document% [document document] [reveal! (λ () (send pane changed!))]
+           [redraw! (λ () (when canvas (redraw! canvas)))]))
+    (define finder (new search% [on-change (λ () (send bar search-changed!))]))
+    (define bar
+      (new search-bar% [parent above-code] [style '(deleted)] [search finder] [leave! (λ () (hide-search!))]))
+    (define/public (get-search-bar) bar)
+    (define (document-changed!)
+      (show-name!)
+      (send searched document-changed!))
+
+    (define/private (open-search!)
+      (define words (selected-strings (send document get-text)))
+      (send bar show! #t)
+      (send finder search-in! searched)
+      (when (and (null? (cdr words)) (non-empty-string? (car words)) (not (string-contains? (car words) "\n")))
+        (send bar look-for! (car words))))
+    (define/private (find!)
+      (open-search!)
+      (send bar focus-field!))
+    (define/private (step! direction)
+      (unless (send bar shown?) (open-search!))
+      (send finder step! direction))
+    (define/private (hide-search!)
+      (send bar show! #f)
+      (send finder search-in! #f)
+      (send canvas focus))
+    (define/private (show-replace!)
+      (define on? (not (and (send bar shown?) (send bar replace-shown?))))
+      (unless (send bar shown?) (find!))
+      (send bar show-replace! on?))
     (define/public (get-document) document)
     (define/public (get-pane) pane)
     (define/public (get-canvas) canvas)
@@ -67,6 +106,8 @@
             [(3) #t]
             [else #f])))
     (define/augment (on-close)
+      (send finder search-in! #f)
+      (send bar close-canvases!)
       (close-canvases!))
 
     (define/override (on-subwindow-char receiver event)
@@ -77,6 +118,13 @@
            (send this on-close)
            (show #f))
          #t]
+        [(pressed? find-key event) (find!) #t]
+        [(pressed? next-key event) (step! 'forward) #t]
+        [(pressed? previous-key event) (step! 'backward) #t]
+        [(pressed? replace-key event) (show-replace!) #t]
+        [(not (send bar owns? receiver)) (super on-subwindow-char receiver event)]
+        [(send bar press-key! receiver event) #t]
+        [(plain-character? event) #f]
         [else (super on-subwindow-char receiver event)]))))
 
 (module+ test
@@ -135,5 +183,35 @@
     (press! other #\w #:command? #t)
     (check-false (open? other))
     (check-equal? (file->string file) "a"))
+
+  (test-case "find goes through the matches, replaces them as one step, and escape goes back to the code"
+    (define frame (open "(area 1)\n(area 2)\n"))
+    (define bar (send frame get-search-bar))
+    (define document (send frame get-document))
+    (define finder (get-field search bar))
+    (define (settle!)
+      (for ([_ 500] #:when (send finder looking?))
+        (sleep 0.01)
+        (let handle-events () (when (yield) (handle-events)))))
+    (define (caret) (selection-start (main-selection (send document get-text))))
+    (press! frame #\f #:command? #t)
+    (send (send bar get-field-editor) fill! "area")
+    (settle!)
+    (check-equal? (selected-strings (send document get-text)) '("area"))
+    (press! frame #\g #:command? #t)
+    (check-equal? (caret) (spot 1 1))
+    (send bar show-replace! #t)
+    (send (send bar get-replacement-editor) fill! "size")
+    (send bar act! 'replace-all)
+    (settle!)
+    (check-equal? (send document get-string) "(size 1)\n(size 2)\n")
+    (send document undo!)
+    (check-equal? (send document get-string) "(area 1)\n(area 2)\n")
+    (settle!)
+    (check-equal? (vector-length (send finder get-matches)) 2)
+    (send bar act! 'close)
+    (check-false (send bar shown?))
+    (press! frame #\w #:command? #t)
+    (check-false (open? frame)))
 
   (delete-file file))
