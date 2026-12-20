@@ -67,6 +67,7 @@
       (sk:make-paint #:color (hash-ref colors name) #:style 'stroke #:stroke-width width #:cap 'round))
     (define outline (make-stroke 'faint 1.2))
     (define mark (make-stroke 'on-accent 1.8))
+    (define lit (make-stroke 'accent-text 1.2))
     (define icons (new icons% [line (make-stroke 'dim 1.2)] [fill (hash-ref paints 'dim)]))
 
     (define/public (get-type)
@@ -83,6 +84,7 @@
           [(words x middle text font color)
            (send writer write! canvas font text x middle (hash-ref paints color))]
           [(checkbox x middle size staged) (paint-checkbox canvas x (- middle (/ size 2)) size staged)]
+          [(lit-icon x middle size kind) (send icons draw! canvas kind x (- middle (/ size 2)) size #:line lit)]
           [(icon x middle size kind) (send icons draw! canvas kind x (- middle (/ size 2)) size)]
           [(clip x y width height inner)
            (sk:canvas-save! canvas)
@@ -109,7 +111,7 @@
     (define/public (close!)
       (send writer close!)
       (send icons close!)
-      (for-each sk:skia-close! (list* outline mark (hash-values paints))))))
+      (for-each sk:skia-close! (list* outline mark lit (hash-values paints))))))
 
 (module+ test
   (require rackunit

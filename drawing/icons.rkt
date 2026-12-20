@@ -29,7 +29,10 @@
      #f)
    'git
    '("M5 2.5V9.8M5 9.8A1.8 1.8 0 1 0 5 13.4A1.8 1.8 0 1 0 5 9.8M11.5 5.5C11.5 8 9 8.2 5 9.4"
-     "M11.5 2.2A1.9 1.9 0 1 0 11.5 6A1.9 1.9 0 1 0 11.5 2.2Z")))
+     "M11.5 2.2A1.9 1.9 0 1 0 11.5 6A1.9 1.9 0 1 0 11.5 2.2Z")
+   'previous '("M10 3.5L5.5 8L10 12.5" #f)
+   'next '("M6 3.5L10.5 8L6 12.5" #f)
+   'close '("M4 4L12 12M12 4L4 12" #f)))
 
 (define icons%
   (class object%
@@ -39,7 +42,7 @@
       (for/hasheq ([(kind parts) (in-hash shapes)])
         (values kind (for/list ([part (in-list parts)]) (and part (svg-path->path part))))))
 
-    (define/public (draw! canvas kind x y size)
+    (define/public (draw! canvas kind x y size #:line [line line])
       (match-define (list drawn filled) (hash-ref paths kind))
       (canvas-save! canvas)
       (canvas-translate! canvas x y)
