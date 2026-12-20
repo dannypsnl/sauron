@@ -1,18 +1,17 @@
 #lang racket/gui
 
-(provide message-editor%)
+(provide text-editor%)
 
 (require framework
-         "../drawing/shortcut.rkt"
-         "../overlay.rkt")
+         "../overlay.rkt"
+         "shortcut.rkt")
 
-(define placeholder "Commit message…")
 (define select-all-key (shortcut #\a #:command? #t))
 (define redo-key (shortcut #\z #:command? #t #:shift? #t))
 
-(define message-editor%
+(define text-editor%
   (class (text:foreground-color-mixin text:keymap%)
-    (init-field on-edit)
+    (init-field placeholder on-edit)
     (inherit last-position auto-wrap set-max-undo-history get-style-list select-all redo)
     (super-new)
     (auto-wrap #t)
@@ -52,7 +51,7 @@
            "../test-screen.rkt")
 
   (define (open-editor #:on-edit [on-edit void])
-    (define editor (new message-editor% [on-edit on-edit]))
+    (define editor (new text-editor% [placeholder "Commit message…"] [on-edit on-edit]))
     (send editor set-admin (new test-screen%))
     editor)
   (define (type! editor text)
