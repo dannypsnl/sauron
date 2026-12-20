@@ -37,7 +37,9 @@
           'renamed (either '(30 95 190) '(125 175 245))
           'conflict (either '(175 80 0) '(240 155 75))
           'added-tint (toward green 0.14)
-          'removed-tint (toward red 0.14)))
+          'removed-tint (toward red 0.14)
+          'match (match-color)
+          'other-match (other-match-color)))
 
 (define (current-fonts)
   (define (choice font fallback #:smaller [smaller 0] #:weight [weight 'normal])

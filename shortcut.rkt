@@ -4,6 +4,7 @@
          syntax/parse/define
          "jump-to-def.rkt"
          "collect/api.rkt"
+         "references/window.rkt"
          "version-control/window.rkt"
          "project/manager.rkt"
          "project/files-viewer.rkt")
@@ -161,11 +162,17 @@
   (cond
     [(and filename (get-def filename start-pos))
      (define id (get-def filename start-pos))
-     (show-references editor filename id)]
+     (show-references filename id)]
     [else
+     (define tab (send editor get-tab))
      (and
        (send-command "Jump to Definition (in Other File)" editor event)
-       (send-command "Jump to Binding Occurrence" editor event))]))
+       (send-command "Jump to Binding Occurrence" editor event))
+     (define stayed?
+       (and (eq? tab (send (send tab get-frame) get-current-tab))
+            (<= (send editor get-start-position) start-pos (send editor get-end-position))))
+     (when (and filename stayed? (not (analyzed? filename)))
+       (show-not-analyzed filename))]))
 (cmd/ctrl+ "b" (when-code-editor jump-to-definition-or-references))
 (cmd/ctrl+ "leftbutton" (when-code-editor jump-to-definition-or-references))
 (cmd/ctrl+ "s:b"

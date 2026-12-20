@@ -3,7 +3,8 @@
 
 (define test-screen%
   (class editor-admin%
-    (define dc (new bitmap-dc% [bitmap (make-bitmap 400 300)]))
+    (init-field [width 400] [height 300])
+    (define dc (new bitmap-dc% [bitmap (make-bitmap width height)]))
     (super-new)
     (define/override (get-dc [x #f] [y #f])
       (when x (set-box! x 0))
@@ -12,12 +13,13 @@
     (define/override (get-view x y w h [full? #f])
       (when x (set-box! x 0))
       (when y (set-box! y 0))
-      (when w (set-box! w 400))
-      (when h (set-box! h 300)))
+      (when w (set-box! w width))
+      (when h (set-box! h height)))
     (define/override (get-max-view x y w h [full? #f]) (get-view x y w h full?))
-    (field [scrolled-to-x #f])
+    (field [scrolled-to-x #f] [scrolled-to-y #f])
     (define/override (scroll-to x y w h [refresh? #t] [bias 'none])
       (set! scrolled-to-x x)
+      (set! scrolled-to-y y)
       #f)
     (define/override (grab-caret [domain 'global]) (void))
     (define/override (resized refresh?) (void))

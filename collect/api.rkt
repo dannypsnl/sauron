@@ -7,7 +7,9 @@
          require-location?
          get-doc
          get-def
-         show-references)
+         references-to
+         analyzed?
+         unfinished-count)
 (require data/queue
          data/interval-map
          compiler/module-suffix
@@ -146,55 +148,18 @@
 (define (get-def path pos)
   (lookup path (λ (rec) (interval-map-ref (record-defs rec) pos #f))))
 
-(define (show-references editor filename id [parent #f])
-  (define key (list filename id))
-  (define references
-    (for/fold ([acc (set)]) ([rec (in-hash-values (unbox store))])
-      (set-union acc (hash-ref (record-refs rec) key (set)))))
+(define (analyzed? path)
+  (hash-has-key? (unbox store) path))
+(define (unfinished-count)
+  (locked (+ (hash-count queued) (hash-count running))))
 
-  (cond
-    [(set-empty? references)
-     (message-box "No References" (format "No references found for ~a in ~a" id filename))]
-    [else
-     (define references-choice-frame
-       (new frame% [label (format "References of ~a" id)] [width 600] [height 400] [parent parent]))
-     (define refs (set->list references))
-     (define choices
-       (for/list ([ref-info (in-list refs)])
-         (match-define (list ref-file start _end) ref-info)
-         (define line (send editor position-line start))
-         (define line-sp (send editor line-start-position line))
-         (format "~a:~a:~a" (path->string ref-file) (add1 line) (- start line-sp))))
-
-     (define _list-box
-       (new list-box%
-         [parent references-choice-frame]
-         [label "References:"]
-         [choices choices]
-         [style '(single)]
-         [callback
-          (lambda (lb event)
-            (when (eq? (send event get-event-type) 'list-box-dclick)
-              (define selection (send lb get-selection))
-              (when selection
-                (match-define (list ref-file start end) (list-ref refs selection))
-                (send references-choice-frame show #f)
-                (define editor-frame (send+ editor (get-tab) (get-frame)))
-                (prepare-editor-for editor-frame ref-file)
-                (send+ editor-frame (get-editor) (set-position start end))
-                (define line (send editor position-line start))
-                (define line-sp (send editor line-start-position line))
-                (log:info "Jump to reference ~a:~a:~a" ref-file line (- start line-sp)))))]))
-
-     (send references-choice-frame center)
-     (send references-choice-frame show #t)
-     references-choice-frame]))
-
-(define (prepare-editor-for frame path)
-  (define tab-of-path-<?> (send frame find-matching-tab path))
-  (if tab-of-path-<?>
-      (send frame change-to-tab tab-of-path-<?>)
-      (send frame open-in-new-tab path)))
+(define (references-to path id)
+  (for*/list ([(file rec) (in-hash (unbox store))]
+              [references (in-value (hash-ref (record-refs rec) (list path id) #f))]
+              #:when references)
+    (file-references file
+                     (bytes->string/utf-8 (record-text rec))
+                     (for/list ([reference (in-set references)]) (rest reference)))))
 
 (module+ test
   (require rackunit
@@ -217,5 +182,18 @@
                 (list record-require-start
                       (+ record-require-start (string-length "\"record.rkt\""))))
 
+  (define record-path (normalize-path file-record))
+  (define in-collector (findf (λ (f) (equal? (file-references-path f) collector-path))
+                              (references-to record-path 'make-record)))
+  (check-equal? (file-references-text in-collector) source)
+  (check-equal? (file-references-spans in-collector)
+                (list (list (position-of "make-record #:doc")
+                            (+ (position-of "make-record #:doc") (string-length "make-record")))))
+
   (forget collector-path)
-  (check-false (get-def collector-path 0)))
+  (check-false (analyzed? collector-path))
+  (check-equal? (unfinished-count) 0)
+  (check-false (get-def collector-path 0))
+  (check-equal? (unfinished-count) 1)
+  (check-not-false (await-record collector-path))
+  (check-true (analyzed? collector-path)))
