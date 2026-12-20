@@ -9,8 +9,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+enter} run selection, wrapper, next, or previous expression in REPL}
  ;;; project management
  @item{@litchar{c+m} open the project window to switch, open, or create projects}
- @item{@litchar{c+y} show/hide the side panel (Linux, MacOS only), the three lines above the code do the same}
- @item{@litchar{c+s+y} show/hide the side panel (Windows only)}
+ @item{@litchar{c+b} show/hide the side panel, a click on its lit button at the bottom left of the window hides it too}
  ;;; refactor
  @item{@litchar{f2} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
@@ -58,7 +57,7 @@ REPL panel helps users quickly testing their ideas, it has a few key bindings ca
 
 @section{Version Control}
 
-@bold{Changes} at the top of the side panel lists the changed files of the current project. Choosing a file shows its diff in place of the code; @litchar{<esc>}, the cross above the diff or a click on a tab brings the code back. A project that is not a git repository says so: the button below creates one, nothing happens without it. The panel needs a GPU; when it cannot be used, the panel tells why. The View menu has these commands too.
+The branch at the bottom left of the window opens version control in the side panel. It lists the changed files of the current project. Choosing a file shows its diff in place of the code; @litchar{<esc>}, the cross above the diff or a click on a tab brings the code back. A project that is not a git repository says so: the button below creates one, nothing happens without it. The panel needs a GPU; when it cannot be used, the panel tells why. The View menu has these commands too.
 
 @subsection{Changed files}
 
@@ -101,7 +100,7 @@ A new project needs a name, a location, and a template from @hyperlink["https://
 
 @subsection{File tree}
 
-The side panel on the left of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. @bold{Files} and @bold{Changes} at its top switch between the files and version control. It selects the file of the current tab. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
+The side panel on the left of DrRacket shows the files of the current project, @litchar{c+b} shows and hides it. The two buttons at the bottom left of the window switch between the files and version control, a click on the lit one hides the panel. It selects the file of the current tab. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
 
 @itemlist[
  @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}

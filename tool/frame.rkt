@@ -13,6 +13,7 @@
          "../project/tracker.rkt"
          "../project/window.rkt"
          "../search/frame.rkt"
+         "../side-panel/buttons.rkt"
          "../side-panel/menu.rkt"
          "../side-panel/panel.rkt"
          "../terminal/frame.rkt"
@@ -61,7 +62,12 @@
       (define side-panel #f)
       (define editors #f)
       (define tab-row #f)
+      (define refresh-buttons! void)
       (super-new)
+      (set! refresh-buttons!
+            (add-side-panel-buttons! (send this get-info-panel) #:key side-panel-key
+                                     #:get-shown (λ () (and (side-panel-shown?) (send side-panel get-shown)))
+                                     #:toggle! (λ (page) (toggle-side-panel! page))))
       (unbind-cmd+k! (send this get-menu-bar))
 
       (define/public (focus-code!) (focus-editor!))
@@ -100,21 +106,23 @@
         (when active?
           (send side-panel refresh!)))
 
-      (define/private (toggle-side-panel!)
-        (define shown? (not (preferences:get shown-key)))
-        (preferences:set shown-key shown?)
-        (place-side-panel!)
+      (define/private (side-panel-shown?)
+        (and (memq side-panel (send side-by-side get-children)) #t))
+      (define/private (toggle-side-panel! page)
         (cond
-          [shown? (send side-panel reopen!)]
-          [else
+          [(and (side-panel-shown?) (eq? page (send side-panel get-shown)))
+           (preferences:set shown-key #f)
+           (place-side-panel!)
            (send side-panel rest!)
-           (focus-editor!)]))
+           (focus-editor!)]
+          [else (in-side-panel! (λ () (send side-panel show-page-of! page)))]))
       (define/private (place-side-panel!)
         (send side-by-side change-children
-              (λ (_) (if (preferences:get shown-key) (list side-panel editors) (list editors)))))
+              (λ (_) (if (preferences:get shown-key) (list side-panel editors) (list editors))))
+        (refresh-buttons!))
       (define/private (in-side-panel! act!)
         (preferences:set shown-key #t)
-        (unless (memq side-panel (send side-by-side get-children))
+        (unless (side-panel-shown?)
           (place-side-panel!))
         (act!))
 
@@ -132,18 +140,18 @@
               (new side-panel% [parent side-by-side]
                 [open-file (λ (path) (remembering-place (λ () (open-from-side-panel! path))))]
                 [switch-project! show-project-window]
+                [on-turn (λ () (refresh-buttons!))]
                 [focus-code! (λ () (focus-editor!))]
                 [get-editors all-definitions]
                 [get-code-panel (λ () (send (get-definitions-canvas) get-parent))]))
         (set! editors (new vertical-panel% [parent side-by-side]))
-        (set! tab-row (new tab-row% [parent editors] [toggle-side-panel! (λ () (toggle-side-panel!))]))
+        (set! tab-row (new tab-row% [parent editors]))
         (place-side-panel!)
         (define-values (side-panel-letter side-panel-prefix) (menu-shortcut side-panel-key))
         (new menu-item% [parent (send this get-show-menu)]
           [label "Show/Hide Side Panel"]
-          [callback (λ (c e) (toggle-side-panel!))]
-          ;;; c+y   show/hide side panel (on Linux, MacOS)
-          ;;; c+s+y show/hide side panel (on Windows)
+          [callback (λ (c e) (toggle-side-panel! (send side-panel get-shown)))]
+          ;;; c+b show/hide side panel
           [shortcut side-panel-letter]
           [shortcut-prefix side-panel-prefix])
 

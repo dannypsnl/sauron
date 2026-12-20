@@ -37,7 +37,7 @@
     a failure shows git's reason and leaves nothing behind, the template's git history is not kept
   - f2 renames a project in the list
 - a new file tree on the left of DrRacket, it replaces files-viewer;
-  c+y or the three lines above the code show and hide it
+  c+b (it was c+y) or the buttons at the bottom left of the window show and hide it, one for files and one for version control
   - if files-viewer is still installed, remove it with `raco pkg remove files-viewer`, or there will be two trees
   - it always shows the current project, and follows changes made by other programs
   - it selects the file of the current tab
@@ -50,7 +50,7 @@
   of the files in it; open files keep their unsaved changes, and the tab of a renamed file follows it
 - starting DrRacket no longer downloads the list of project templates
 - dependency: `raco-new`, `raco-invoke` and `curly-fn-lib` are no longer needed
-- jump to definition and references moved to c+click, c+b no longer does anything
+- jump to definition and references moved to c+click, c+b shows and hides the side panel instead
 - c+s+b goes back also when the tab was closed, also after opening a file from the file tree or the references window,
   c+s+j goes forward again; two arrows above the code, left of the tabs, do the same, and the View menu shows these keys;
   the name you return to is selected, so it is easy to spot

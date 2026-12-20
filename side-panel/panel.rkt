@@ -3,8 +3,6 @@
 (provide side-panel%)
 
 (require framework/preferences
-         "bar.rkt"
-         "../drawing/mixin.rkt"
          "../file-tree/panel.rkt"
          "../version-control/model.rkt"
          "../version-control/panel.rkt")
@@ -13,23 +11,18 @@
 (define refresh-every (* 60 1000))
 
 (define side-panel%
-  (class (drawing-mixin vertical-panel%)
-    (init-field open-file switch-project! focus-code! get-editors get-code-panel)
+  (class vertical-panel%
+    (init-field open-file switch-project! focus-code! get-editors get-code-panel [on-turn void])
     (super-new)
-    (inherit open-drawing! add-canvas! redraw! close-canvases! get-top-level-window)
+    (inherit change-children get-top-level-window)
 
     (define open? #f)
     (define shown 'files)
     (define page #f)
     (define page-shown? #f)
 
-    (define bar-canvas #f)
-    (define bar-pane
-      (new bar-pane% [get-shown (λ () shown)] [redraw (λ () (redraw! bar-canvas))]
-           [choose! (λ (chosen) (if (eq? chosen 'files) (show-files!) (show-changes!)))]))
-    (define content (new vertical-panel% [parent this]))
     (define files
-      (new file-tree-panel% [parent content] [open-file (λ (path) (show-code!) (open-file path))]
+      (new file-tree-panel% [parent this] [open-file (λ (path) (show-code!) (open-file path))]
            [switch-project! switch-project!] [leave! (λ () (leave!))] [get-editors get-editors]))
     (define model
       (new model% [post (λ (act) (queue-callback act))] [fetch-every fetch-every]
@@ -39,30 +32,18 @@
            [on-show (λ () (show-page!))]
            [on-hide (λ () (if (in-page?) (leave!) (show-code!)))]))
     (define changes
-      (new changes-panel% [parent content] [style '(deleted)] [model model]
+      (new changes-panel% [parent this] [style '(deleted)] [model model]
            [open-file (λ (path) (show-code!) (open-file path))]
            [leave! (λ () (leave!))] [page-shown? (λ () page-shown?)]))
     (define/public (get-files) files)
     (define/public (get-changes) changes)
     (define/public (get-page) page)
     (define/public (get-model) model)
-    (define/public (get-bar-pane) bar-pane)
     (define/public (get-shown) shown)
-
-    (define/override (get-content) content)
-    (define/override (add-canvases!)
-      (set! bar-canvas (add-canvas! content bar-pane #:takes-focus? #f))
-      (send bar-canvas min-height bar-height)
-      (send bar-canvas stretchable-height #f)
-      (place-shown!))
-    (define (place-shown!)
-      (send content change-children
-            (λ (_) (list bar-canvas (if (eq? shown 'files) files changes)))))
 
     (define/public (open!)
       (set! open? #t)
       (send refresher start refresh-every)
-      (open-drawing!)
       (send (if (eq? shown 'files) files changes) open!))
     (define/public (rest!)
       (set! open? #f)
@@ -73,8 +54,7 @@
       (rest!)
       (send files close!)
       (send changes close-canvases!)
-      (when page (send page close-canvases!))
-      (close-canvases!))
+      (when page (send page close-canvases!)))
 
     (define/public (follow! path) (send files follow! path))
     (define/public (refresh!)
@@ -89,9 +69,8 @@
         (set! shown chosen)
         (send files stop-naming!)
         (send changes stop-naming!)
-        (when bar-canvas
-          (place-shown!)
-          (redraw! bar-canvas)))
+        (change-children (λ (_) (list (if (eq? shown 'files) files changes))))
+        (on-turn))
       (open!))
     (define/public (show-files!)
       (show-code!)
@@ -102,8 +81,8 @@
       (when direction
         (send model show-commits! direction))
       (send changes focus-list!))
-    (define/public (reopen!)
-      (if (eq? shown 'files) (show-files!) (show-changes!)))
+    (define/public (show-page-of! chosen)
+      (if (eq? chosen 'files) (show-files!) (show-changes!)))
 
     (define (show-page!)
       (unless page-shown?
@@ -184,10 +163,9 @@
     (define changes (send side-panel get-changes))
     (send changes on-subwindow-char changes (new key-event% [key-code key])))
   (define (pages side-panel)
-    (for/list ([child (send (first (send side-panel get-children)) get-children)])
+    (for/list ([child (send side-panel get-children)])
       (cond [(eq? child (send side-panel get-files)) 'files]
-            [(eq? child (send side-panel get-changes)) 'changes]
-            [else 'bar])))
+            [(eq? child (send side-panel get-changes)) 'changes])))
 
   (define-runtime-path root "..")
   (test-case "drracket starts without loading skia, it waits for the panel to open"
@@ -203,16 +181,16 @@
       (check-false (module-declared? 'skia #f))
       (check-false (module-declared? 'skia/gpu-gui #f))))
 
-  (test-case "the bar switches between files and changes, the code stays"
+  (test-case "files and changes take turns in the panel, the code stays"
     (call-with-side-panel '("a")
       (λ (side-panel right-side _events)
-        (check-equal? (pages side-panel) '(bar files))
-        (send (send side-panel get-bar-pane) activate! 'changes)
+        (check-equal? (pages side-panel) '(files))
+        (send side-panel show-page-of! 'changes)
         (settle! side-panel)
-        (check-equal? (pages side-panel) '(bar changes))
+        (check-equal? (pages side-panel) '(changes))
         (check-equal? (right-side) '(tabs code))
-        (send (send side-panel get-bar-pane) activate! 'files)
-        (check-equal? (pages side-panel) '(bar files)))))
+        (send side-panel show-page-of! 'files)
+        (check-equal? (pages side-panel) '(files)))))
 
   (test-case "choosing a file shows its diff in place of the code and below the tabs, escape brings the code back"
     (call-with-side-panel '("a" "b")

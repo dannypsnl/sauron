@@ -144,7 +144,7 @@
   (define (call-with-frame content use)
     (define frame (new searched-frame% [filename #f]))
     (define code (send frame get-editor))
-    (define row (new tab-row% [parent (send frame get-area-container)] [toggle-side-panel! void]))
+    (define row (new tab-row% [parent (send frame get-area-container)]))
     (send frame add-search-bar! row #:get-code (λ () code))
     (send code insert content)
     (send code set-position 0)

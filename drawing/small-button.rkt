@@ -4,19 +4,22 @@
          small-button-size)
 
 (require "layout.rkt"
-         "tips.rkt")
+         "tips.rkt"
+         "../overlay.rkt")
 
 (define small-button-size 24)
 
 (define small-button%
   (class canvas%
-    (init-field label key lines act! [possible? (λ () #t)])
+    (init-field label key lines act! [possible? (λ () #t)] [lit? (λ () #f)])
     (super-new [style '(transparent no-focus)]
                [min-width small-button-size] [min-height small-button-size]
                [stretchable-width #f] [stretchable-height #f])
     (inherit get-dc get-top-level-window refresh)
 
     (define tips (new tips% [parent (get-top-level-window)]))
+    (define/public (get-tip-label) (if (procedure? label) (label) label))
+    (define/public (get-tip-key) (if (procedure? key) (key) key))
     (define hovered? #f)
     (define pressed? #f)
 
@@ -24,7 +27,7 @@
       (case (send event get-event-type)
         [(enter)
          (set! hovered? #t)
-         (send tips point-at! this (tipped 0 0 small-button-size small-button-size (tip label key)))]
+         (send tips point-at! this (tipped 0 0 small-button-size small-button-size (tip (get-tip-label) (get-tip-key))))]
         [(leave)
          (set!-values (hovered? pressed?) (values #f #f))
          (send tips point-at! this #f)]
@@ -48,7 +51,7 @@
         (send dc set-pen "black" 1 'transparent)
         (send dc set-brush (faded (if pressed? 0.2 0.1)) 'solid)
         (send dc draw-rounded-rectangle 1 1 (- small-button-size 2) (- small-button-size 2) 4))
-      (send dc set-pen (new pen% [color (faded (if (possible?) 0.8 0.25))] [width 1.6] [cap 'round]))
+      (send dc set-pen (new pen% [color (if (lit?) highlight-tint (faded (if (possible?) 0.8 0.25)))] [width 1.6] [cap 'round]))
       (for ([line (in-list lines)])
         (send dc draw-lines line)))))
 
