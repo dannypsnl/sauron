@@ -15,7 +15,7 @@
               (λ (string) (tell NSString stringWithUTF8String: #:type _string/utf-8 string))
               (λ (text) (tell #:type _string/utf-8 text UTF8String))))
 
-(struct composer (show! commit! caret-rectangle [text #:mutable] [from #:mutable] [size #:mutable]))
+(struct composer (show! commit! caret-rectangle [text #:mutable] [from #:mutable] [size #:mutable] [key-composed? #:mutable]))
 
 (define not-found #x7FFFFFFFFFFFFFFF)
 (define composers (make-hasheqv))
@@ -49,8 +49,9 @@
   (define found (composer-of view))
   (define text (and found (composer-text found)))
   (when text
+    (set-composer-text! found #f)
     (tellv (tell view inputContext) discardMarkedText)
-    (set-composer-text! found #f))
+    (tellv view unmarkText))
   text)
 
 (define composing-view-class #f)
@@ -58,13 +59,23 @@
 (define (make-composing-view-class superclass)
   (define-objc-class SauronComposingView superclass
     []
+    [-a _void (keyDown: [_id event])
+        (define found (composer-of self))
+        (set-composer-key-composed?! found #f)
+        (super-tell #:type _void keyDown: event)
+        (set-composer-key-composed?! found #f)]
     [-a _void (setMarkedText: [_id text] selectedRange: [_range selected])
-        (super-tell #:type _void setMarkedText: #:type _NSString "" selectedRange: #:type _range (make-range 0 0))
-        (compose! (composer-of self) (string-of text) (range-location selected) (range-length selected))]
+        (define-values (found string) (values (composer-of self) (string-of text)))
+        (when (or (composing? found) (not (string=? string "")))
+          (set-composer-key-composed?! found #t)
+          (super-tell #:type _void setMarkedText: #:type _NSString "" selectedRange: #:type _range (make-range 0 0))
+          (when (string=? string "")
+            (super-tell #:type _void unmarkText))
+          (compose! found string (range-location selected) (range-length selected)))]
     [-a _void (insertText: [_id text])
         (define found (composer-of self))
         (cond
-          [(composing? found)
+          [(or (composing? found) (composer-key-composed? found))
            (super-tell #:type _void setMarkedText: #:type _NSString "" selectedRange: #:type _range (make-range 0 0))
            (super-tell #:type _void unmarkText)
            (hand-over! found (string-of text))]
@@ -106,7 +117,7 @@
   (unless composing-view-class
     (set! composing-view-class (make-composing-view-class (object_getClass view))))
   (hash-set! composers (address-of view)
-             (composer show! commit! caret-rectangle #f 0 0))
+             (composer show! commit! caret-rectangle #f 0 0 #f))
   (object_setClass view composing-view-class))
 
 (define (detach-input-method! view)

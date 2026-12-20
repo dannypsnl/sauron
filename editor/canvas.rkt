@@ -124,6 +124,7 @@
   (when (eq? (system-type 'os) 'macosx)
     (import-class NSString)
     (define-cstruct _range ([location _ulong] [length _ulong]))
+    (define-cstruct _point ([x _double] [y _double]))
     (define (system-string string) (tell NSString stringWithUTF8String: #:type _string/utf-8 string))
     (define (handle-waiting-events!)
       (when (yield) (handle-waiting-events!)))
@@ -136,6 +137,38 @@
       (tellv (view-of canvas) insertText: #:type _id (system-string string))
       (handle-waiting-events!))
     (define (content document) (send document get-string))
+    (import-class NSEvent)
+    (define (press-key! canvas code characters)
+      (define string (system-string characters))
+      (tellv (view-of canvas) keyDown:
+             (tell NSEvent keyEventWithType: #:type _ulong 10
+                   location: #:type _point (make-point 0.0 0.0)
+                   modifierFlags: #:type _ulong 0
+                   timestamp: #:type _double 0.0
+                   windowNumber: #:type _long 0
+                   context: #f
+                   characters: string
+                   charactersIgnoringModifiers: string
+                   isARepeat: #:type _BOOL #f
+                   keyCode: #:type _ushort code))
+      (handle-waiting-events!))
+    (define (press-backspace! canvas) (press-key! canvas 51 "\u7F"))
+
+    (test-case "backspace deletes before the caret, also after composed text was cancelled or left"
+      (define-values (document canvas) (open "abcdef"))
+      (send document select! move 'line-end)
+      (press-backspace! canvas)
+      (check-equal? (content document) "abcde")
+      (send document select! move 'left)
+      (compose! canvas "ㄓ")
+      (compose! canvas "")
+      (press-backspace! canvas)
+      (check-equal? (content document) "abce")
+      (compose! canvas "ㄓ")
+      (mouse! canvas 'left-down (+ left 10) 5 1000)
+      (check-equal? (content document) "abcㄓe")
+      (press-backspace! canvas)
+      (check-equal? (content document) "bcㄓe"))
 
     (test-case "composed text reaches the document when it is finished"
       (define-values (document canvas) (open "ab"))

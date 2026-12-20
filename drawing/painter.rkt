@@ -157,6 +157,7 @@
 
 (module+ test
   (require rackunit
+           "../test-preferences.rkt"
            "../version-control/branch-view.rkt"
            "../version-control/changes-view.rkt"
            "../version-control/diff.rkt"
