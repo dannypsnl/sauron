@@ -80,7 +80,7 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
 
 @subsection{Push/Pull}
 
-The branch is below the changed files, above the commit message. A click on it lists the branches: type to narrow them, and choose one to switch to it. A name that does not exist yet is offered to be created. Next to it, ↓ and ↑ count the commits to pull and to push; a click lists them in place of the code. Nothing is pulled or pushed before you click the button above that list. An arrow is grey when there is nothing to do. New commits on the remote are looked for every few minutes while Changes is shown. For a branch that was never pushed, ↑ creates it on the remote and tracks it.
+The branch is below the changed files, above the commit message. A click on it lists the branches, choose one to switch to it. @bold{New Branch…} opens a field for the name of a new one, @litchar{enter} creates it, @litchar{esc} closes the field. Next to it, ↓ and ↑ count the commits to pull and to push; a click lists them in place of the code. Nothing is pulled or pushed before you click the button above that list. An arrow is grey when there is nothing to do. New commits on the remote are looked for every few minutes while Changes is shown. For a branch that was never pushed, ↑ creates it on the remote and tracks it.
 
 @section{Project Management}
 

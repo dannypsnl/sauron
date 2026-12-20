@@ -12,8 +12,8 @@
   - the changed files with the kind of their change; the diff of the chosen one is shown in place of the code,
     escape, the cross or a click on a tab brings the code back;
     a checkbox stages and unstages, a dash means partly staged
-  - a click on the branch lists the branches: type to narrow them, enter switches to the selected one,
-    or creates a branch with the typed name
+  - a click on the branch shows a menu of the branches to switch to; "New Branch…" opens a field for its name,
+    right above the branch
   - ↓ and ↑ next to the branch count the commits to pull and to push, a click lists them, a button above the list goes ahead;
     new commits on the remote are looked for every few minutes
   - a project that is not a git repository says so, a button initializes one

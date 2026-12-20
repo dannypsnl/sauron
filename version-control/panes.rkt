@@ -2,7 +2,6 @@
 
 (provide changes-pane%
          branch-pane%
-         choices-pane%
          footer-pane%
          page-pane%)
 
@@ -12,7 +11,6 @@
          "repository.rkt"
          "../drawing/layout.rkt"
          "../drawing/pane.rkt"
-         "branch-choices.rkt"
          "branch-view.rkt"
          "changes-view.rkt"
          "page-view.rkt")
@@ -87,57 +85,6 @@
         ['branch (choose-branch!)]
         [(or 'outgoing 'incoming) (send model show-commits! value)]
         ['failure (send model show-failure!)]
-        [_ (void)]))))
-
-(define choices-pane%
-  (class pane%
-    (init-field model leave!)
-    (inherit-field redraw type width height hovered scroll shown-scroll)
-    (inherit scroll-to!)
-    (super-new)
-
-    (define typed "")
-    (define selected 0)
-
-    (define/private (choices)
-      (define repository (send model get-repository))
-      (if repository (branch-choices (repository-branches repository) typed) '()))
-
-    (define/override (viewport+content)
-      (choices-extent type (length (choices)) height))
-
-    (define/override (view)
-      (define repository (send model get-repository))
-      (choices-view type width height
-                    #:choices (choices)
-                    #:message (if repository "Type a name to create a branch" (send model why-empty))
-                    #:current (and repository (branch-name (repository-branch repository)))
-                    #:selected selected #:hovered hovered #:scroll (round shown-scroll)))
-
-    (define/public (search! text)
-      (set! typed text)
-      (select! 0))
-    (define/public (move! steps)
-      (select! (max 0 (min (+ selected steps) (sub1 (length (choices)))))))
-    (define/private (select! index)
-      (set! selected index)
-      (when type
-        (scroll-to! (offset-to-show-choice type index height scroll)))
-      (redraw))
-
-    (define/public (choose-selected!)
-      (define offered (choices))
-      (when (< selected (length offered))
-        (activate! (list-ref offered selected))))
-
-    (define/override (activate! value)
-      (match value
-        [(choice kind name)
-         (leave!)
-         (cond
-           [(eq? kind 'create) (send model create-branch! name)]
-           [(not (equal? name (branch-name (repository-branch (send model get-repository)))))
-            (send model switch-branch! name)])]
         [_ (void)]))))
 
 (define footer-pane%

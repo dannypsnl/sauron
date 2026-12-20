@@ -26,8 +26,7 @@
 
     (define changes-canvas #f)
     (define branch-canvas #f)
-    (define choices-canvas #f)
-    (define choosing? #f)
+    (define naming? #f)
     (define footer-canvas #f)
 
     (define message
@@ -42,14 +41,11 @@
            [redraw (λ () (redraw! changes-canvas))]))
     (define branch-pane
       (new branch-pane% [model model] [page-shown? page-shown?] [redraw (λ () (redraw! branch-canvas))]
-           [choose-branch! (λ () (choose-branch!))]))
-    (define choices-pane
-      (new choices-pane% [model model] [redraw (λ () (redraw! choices-canvas))] [leave! (λ () (show-choices! #f))]))
+           [choose-branch! (λ () (send branch-canvas popup-menu (branch-menu) 4 header-height))]))
     (define branch-field
-      (new field-editor% [placeholder "Switch to or create a branch"]
-           [on-edit (λ () (send choices-pane search! (send branch-field get-line)))]))
+      (new field-editor% [placeholder "Name of new branch"] [on-edit void]))
     (define branch-field-canvas
-      (new field-canvas% [parent content] [editor branch-field] [field-height field-height]
+      (new field-canvas% [parent content] [editor branch-field] [field-height field-height] [boxed? #t]
            [min-height field-height] [stretchable-height #f]))
     (define/public (get-branch-field) branch-field)
     (define message-canvas
@@ -66,7 +62,6 @@
             (add-canvas! content changes-pane
                          #:on-double-click (λ (_x _y) (when (row? (get-field pressed changes-pane)) (open-selected!)))
                          #:on-right-click (λ (x y) (show-menu! x y))))
-      (set! choices-canvas (add-canvas! content choices-pane #:takes-focus? #f))
       (set! branch-canvas (add-canvas! content branch-pane))
       (send branch-canvas min-height (add1 header-height))
       (send branch-canvas stretchable-height #f)
@@ -103,17 +98,29 @@
         (send model select! changed)
         (send changes-canvas popup-menu (menu-for changed) x y)))
 
-    (define/public (choose-branch!)
-      (show-choices! (not choosing?)))
-    (define (show-choices! on?)
-      (set! choosing? on?)
+    (define/public (branch-menu)
+      (define repository (send model get-repository))
+      (define current (branch-name (repository-branch repository)))
+      (define menu (new popup-menu%))
+      (for ([name (in-list (repository-branches repository))])
+        (define item
+          (new checkable-menu-item% [parent menu] [label (string-replace name "&" "&&")]
+               [callback (λ (_item _event) (unless (equal? name current) (send model switch-branch! name)))]))
+        (send item check (equal? name current)))
+      (unless (null? (repository-branches repository))
+        (new separator-menu-item% [parent menu]))
+      (new menu-item% [parent menu] [label "New Branch…"] [callback (λ (_item _event) (ask-name! #t))])
+      menu)
+    (define (ask-name! on?)
+      (set! naming? on?)
       (send branch-field fill! "")
       (arrange!)
       (if on? (send branch-field-canvas focus) (focus-list!)))
     (define (arrange!)
       (send content change-children
             (λ (_)
-              (append (if choosing? (list branch-field-canvas choices-canvas) (list changes-canvas))
+              (append (list changes-canvas)
+                      (if naming? (list branch-field-canvas) '())
                       (list branch-canvas message-canvas footer-canvas)))))
 
     (define/public (press-key! receiver event)
@@ -135,11 +142,14 @@
         [else #f]))
     (define (press-in-branch-field! event)
       (case (send event get-key-code)
-        [(escape) (show-choices! #f) #t]
-        [(up) (send choices-pane move! -1) #t]
-        [(down) (send choices-pane move! 1) #t]
-        [(#\return numpad-enter) (send choices-pane choose-selected!) #t]
+        [(escape) (ask-name! #f) #t]
+        [(#\return numpad-enter) (create-branch!) #t]
         [else #f]))
+    (define (create-branch!)
+      (define name (string-normalize-spaces (send branch-field get-line) #px"\\s+" "-"))
+      (when (non-empty-string? name)
+        (ask-name! #f)
+        (send model create-branch! name)))
     (define/override (on-subwindow-char receiver event)
       (send (get-tips) dismiss!)
       (or (press-key! receiver event)
@@ -256,41 +266,49 @@
         (check-equal? (send message get-text) "first and more"))))
 
   (define (current-branch) (string-trim (git "branch" "--show-current")))
-  (define (type-branch! panel text . keys)
-    (send panel choose-branch!)
+  (define (choose! panel label)
+    (define item
+      (findf (λ (item) (and (is-a? item labelled-menu-item<%>) (equal? (send item get-label) label)))
+             (send (send panel branch-menu) get-items)))
+    (send item command (new control-event% [event-type 'menu])))
+  (define (menu-branches panel)
+    (for/list ([item (send (send panel branch-menu) get-items)] #:when (is-a? item checkable-menu-item%))
+      (cons (send item get-label) (send item is-checked?))))
+  (define (name-branch! panel text . keys)
+    (choose! panel "New Branch…")
     (define field (send panel get-branch-field))
     (send field insert text)
     (for ([key (in-list keys)]) (press! panel key #:in (send field get-canvas))))
 
-  (test-case "a branch is created by typing its name, and switched to by typing a part of it"
+  (test-case "the menu of the branch switches to another one, marks the current one, and asks for the name of a new one"
     (call-with-panel '()
       (λ (panel model _message)
         (git "commit" "--allow-empty" "-m" "first")
-        (git "branch" "-M" "main")
+        (git "branch" "-m" "old&odd")
         (send model refresh!)
         (settle! model)
-        (type-branch! panel "new idea" #\return)
+        (check-equal? (menu-branches panel) '(("old&&odd" . #t)))
+        (name-branch! panel "new idea" #\return)
         (settle! model)
         (check-equal? (current-branch) "new-idea")
-        (type-branch! panel "ma" #\return)
+        (check-equal? (sort (menu-branches panel) string<? #:key car) '(("new-idea" . #t) ("old&&odd" . #f)))
+        (choose! panel "old&&odd")
         (settle! model)
-        (check-equal? (current-branch) "main")
-        (type-branch! panel "new" 'down #\return)
-        (settle! model)
-        (check-equal? (current-branch) "new"))))
+        (check-equal? (current-branch) "old&odd"))))
 
-  (test-case "escape closes the branches and changes nothing"
+  (test-case "the changes stay while a branch is named, escape creates nothing"
     (call-with-panel '("a")
       (λ (panel model _message)
         (git "commit" "--allow-empty" "-m" "first")
-        (define before (current-branch))
+        (define before (git "branch"))
         (define usual (send (send panel get-content) get-children))
-        (type-branch! panel "other")
-        (check-not-equal? (send (send panel get-content) get-children) usual)
+        (name-branch! panel "other")
+        (check-equal? (remq* usual (send (send panel get-content) get-children))
+                      (list (send (send panel get-branch-field) get-canvas)))
         (press! panel 'escape #:in (send (send panel get-branch-field) get-canvas))
         (settle! model)
         (check-equal? (send (send panel get-content) get-children) usual)
-        (check-equal? (current-branch) before)
+        (check-equal? (git "branch") before)
         (check-equal? left 0))))
 
   (test-case "resting on the commit button tells what it does and its shortcut"
