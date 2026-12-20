@@ -53,6 +53,8 @@
 - c+s+b goes back also when the tab was closed, also after opening a file from the file tree or the references window,
   c+s+j goes forward again; two arrows above the code, left of the tabs, do the same, and the View menu shows these keys;
   the name you return to is selected, so it is easy to spot
+- View, Debugger shows a panel below the code for DrRacket's debugger: the calls, the variables of the chosen call
+  and the breakpoints, with buttons to start, pause, step and stop
 - the current project is analyzed when DrRacket starts, instead of only after switching to another project,
   references no longer say that files are not analyzed
 - definitions made by macros in other files are no longer taken for definitions of the file that uses them
