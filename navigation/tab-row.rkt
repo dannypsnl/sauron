@@ -32,8 +32,10 @@
       (append (list buttons) tabs (list end)))
 
     (define/public (take-tabs! panel)
-      (for ([child (in-list (send panel get-children))] #:when (is-a? child tab-panel%))
-        (send child reparent this))
+      (for ([child (in-list (send panel get-children))])
+        (cond
+          [(is-a? child tab-panel%) (send child reparent this)]
+          [(is-a? child area-container<%>) (take-tabs! child)]))
       (change-children values))))
 
 (module+ test
@@ -42,7 +44,8 @@
   (define toggled 0)
   (define frame (new frame% [label ""]))
   (define row (new tab-row% [parent frame] [toggle-side-panel! (λ () (set! toggled (add1 toggled)))]))
-  (define code (new vertical-panel% [parent frame]))
+  (define below (new vertical-panel% [parent frame]))
+  (define code (new vertical-panel% [parent below]))
   (define tabs (new tab-panel% [parent code] [choices '("a" "b")] [style '(no-border)] [stretchable-height #f]))
   (define canvas (new canvas% [parent code]))
   (match-define (list buttons end) (send row get-children))
@@ -51,8 +54,8 @@
     (check-equal? (send row get-children) (list buttons end))
     (check-true (send end stretchable-width)))
 
-  (test-case "the tabs move between the buttons and the right end, the code stays below"
-    (send row take-tabs! code)
+  (test-case "the tabs move between the buttons and the right end, also from a panel inside another, the code stays below"
+    (send row take-tabs! below)
     (check-equal? (send row get-children) (list buttons tabs end))
     (check-false (send end stretchable-width))
     (check-equal? (send code get-children) (list canvas)))
