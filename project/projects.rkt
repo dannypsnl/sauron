@@ -1,7 +1,7 @@
 #lang racket/base
 (provide (struct-out project)
          known-projects
-         previous-project
+         current-project?
          add-project!
          remove-project!
          track-recent-projects!)
@@ -29,12 +29,17 @@
       (define path (second workspace))
       (project (first workspace) path (not (directory-exists? path)))))
   (define (key p) (folder-key (project-path p)))
-  (sort (remove-duplicates projects #:key key) < #:key (λ (p) (hash-ref ages (key p) 0))))
+  (previous-before-current
+   (sort (remove-duplicates projects #:key key) < #:key (λ (p) (hash-ref ages (key p) 0)))))
 
-(define (previous-project projects)
-  (define current (folder-key (preferences:get 'current-project)))
-  (or (findf (λ (p) (not (equal? (folder-key (project-path p)) current))) projects)
-      (and (pair? projects) (first projects))))
+(define (current-project? p)
+  (equal? (folder-key (project-path p)) (folder-key (preferences:get 'current-project))))
+
+(define (previous-before-current projects)
+  (define-values (current others) (partition current-project? projects))
+  (if (empty? others)
+      current
+      (cons (first others) (append current (rest others)))))
 
 (define (add-project! path)
   (void (add-workspace! path)))
@@ -61,21 +66,18 @@
   (define workspaces '(("sauron" "/repo/sauron") ("app" "/work/app") ("app" "/play/app/")))
   (define (paths) (map project-path (known-projects)))
   (define (switch-to! path) (preferences:set 'current-project path))
-  (define (previous) (project-path (previous-project (known-projects))))
 
-  (test-case "the most recently used project comes first, the previous one is preselected"
+  (test-case "the previous project comes first, then the current one and the others by recent use"
     (call-with-test-preferences
      #:workspaces workspaces
      (λ ()
        (track-recent-projects!)
        (check-equal? (paths) '("/repo/sauron" "/work/app" "/play/app/"))
-       (check-equal? (previous) "/repo/sauron")
        (switch-to! "/repo/sauron")
        (switch-to! "/play/app")
-       (check-equal? (paths) '("/play/app/" "/repo/sauron" "/work/app"))
-       (check-equal? (previous) "/repo/sauron")
-       (switch-to! (previous))
-       (check-equal? (previous) "/play/app/"))))
+       (check-equal? (paths) '("/repo/sauron" "/play/app/" "/work/app"))
+       (switch-to! "/repo/sauron")
+       (check-equal? (paths) '("/play/app/" "/repo/sauron" "/work/app")))))
 
   (test-case "folders that are not projects are not remembered"
     (call-with-test-preferences
@@ -84,16 +86,13 @@
        (track-recent-projects!)
        (switch-to! "/elsewhere")
        (switch-to! #f)
-       (check-equal? (preferences:get recent-key) '())
-       (check-equal? (previous) "/repo/sauron"))))
+       (check-equal? (preferences:get recent-key) '()))))
 
-  (test-case "the only project is preselected, even when it is the current one"
+  (test-case "the only project is listed, even when it is the current one"
     (call-with-test-preferences
      #:workspaces '(("app" "/work/app"))
      #:current-project "/work/app"
-     (λ ()
-       (check-equal? (previous) "/work/app")
-       (check-false (previous-project '())))))
+     (λ () (check-equal? (paths) '("/work/app")))))
 
   (test-case "removing a project forgets it and keeps its folder"
     (call-with-folder
