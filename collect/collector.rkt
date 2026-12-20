@@ -51,7 +51,7 @@
 
     (define/override (syncheck:add-require-open-menu source-obj start end required-file)
       (log:debug "require ~a" required-file)
-      (hash-set! requires required-file (list start end)))
+      (hash-update! requires required-file (λ (spans) (set-add spans (list start end))) (set)))
 
     (define/override (syncheck:add-arrow/name-dup start-src-obj start-left start-right
                                                   end-src-obj end-left end-right

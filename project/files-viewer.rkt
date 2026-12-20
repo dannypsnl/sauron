@@ -86,9 +86,13 @@
             (define name (get-text-from-user "Rename" "new name for selected path?" frame (basename old-path)))
             (when (and name (not (string=? name "")))
               (define new-path (simplify-path (build-path old-path 'up name)))
-              (auto-rename (or (preferences:get 'current-project) (path-only old-path))
-                           frame old-path new-path)
-              (send dl update-files!))]))])
+              (define project (or (preferences:get 'current-project) (path-only old-path)))
+              (rename-updating-requires! old-path new-path
+                                         #:project (simplify-path (path->complete-path project))
+                                         #:get-editors (λ () (map (λ (tab) (send tab get-defs)) (send frame get-tabs)))
+                                         #:post queue-callback
+                                         #:done (λ (_) (send dl update-files!))
+                                         #:failed (λ (reason) (message-box "Error" reason))))]))])
     (new menu-item% [parent popup]
       [label "Set as current project"]
       [callback
