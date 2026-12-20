@@ -48,9 +48,24 @@
     [(next) page]
     [else #f]))
 
-(define (action-for event page)
+(define (usual-key event)
   (define key (send event get-key-code))
-  (define command? (if mac? (send event get-meta-down) (send event get-control-down)))
+  (if (and mac? (send event get-control-down) (not (send event get-meta-down)) (not (send event get-alt-down)))
+      (case key
+        [(#\a) (values 'home #f)]
+        [(#\e) (values 'end #f)]
+        [(#\b) (values 'left #f)]
+        [(#\f) (values 'right #f)]
+        [(#\p) (values 'up #f)]
+        [(#\n) (values 'down #f)]
+        [(#\h) (values #\backspace #f)]
+        [(#\d) (values #\rubout #f)]
+        [(#\k) (values #\rubout #t)]
+        [else (values key #f)])
+      (values key (if mac? (send event get-meta-down) (send event get-control-down)))))
+
+(define (action-for event page)
+  (define-values (key command?) (usual-key event))
   (define option? (send event get-alt-down))
   (define select? (send event get-shift-down))
   (define (found) (assf (λ (shown) (pressed? shown event)) shortcuts))
@@ -65,8 +80,8 @@
      => (λ (count) (λ (document) (send document select! move-lines count select?)))]
     [else
      (case key
-       [(#\backspace) (deletion 'left 'word-left 'line-start)]
-       [(#\rubout) (deletion 'right 'word-right 'line-end)]
+       [(#\backspace) (deletion 'left 'word-left 'back-to-line-start)]
+       [(#\rubout) (deletion 'right 'word-right 'on-to-line-end)]
        [(#\return numpad-enter) (λ (document) (send document edit! 'newline insert-newline))]
        [(#\tab) (λ (document) (send document edit! 'typing insert "  "))]
        [else (and (plain-character? event) (λ (document) (send document type! (string key))))])]))
@@ -101,6 +116,14 @@
     (check-equal? (content document) "one two 中")
     (press document #\z #:command? #t #:shift? #t)
     (check-equal? (content document) "one "))
+
+  (when mac?
+    (test-case "the control keys of the Mac move and delete"
+      (define document (new document% [content "one two\nthree"]))
+      (define (press-control key)
+        ((action-for (new key-event% [key-code key] [control-down #t]) 10) document))
+      (for-each press-control '(#\e #\h #\b #\d #\n #\a #\f #\k))
+      (check-equal? (content document) "one t\nt")))
 
   (test-case "keys add carets and leave them"
     (define document (new document% [content "a a\na"]))

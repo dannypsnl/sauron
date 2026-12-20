@@ -225,6 +225,9 @@
     [(word-right) (or-line-after (λ () (word-end shown (skip-forward shown column 'space))))]
     [(line-start) (spot line (if (= column (indentation shown)) 0 (indentation shown)))]
     [(line-end) (line-end lines line)]
+    [(back-to-line-start)
+     (or-line-before (λ () (if (> column (indentation shown)) (indentation shown) 0)))]
+    [(on-to-line-end) (or-line-after (λ () (string-length shown)))]
     [(document-start) (spot 0 0)]
     [(document-end) (line-end lines (last-line lines))]))
 
@@ -252,6 +255,7 @@
   (cond
     [(char-whitespace? char) 'space]
     [(memv char '(#\( #\) #\[ #\] #\{ #\} #\" #\' #\` #\, #\;)) 'mark]
+    [(and (char>? char #\u2FFF) (memq (char-general-category char) '(po ps pe))) 'mark]
     [else 'word]))
 (define (skip-forward line column kind)
   (let loop ([at column])
@@ -417,6 +421,12 @@
 
   (test-case "deleting words from carets in the same word deletes it once"
     (check-equal? (after-edit "x fo|o|" (λ (source) (delete source 'word-left))) "x |"))
+
+  (test-case "deleting to the start of a line stops at its code, then at the line, then joins the line before"
+    (define (back source) (delete source 'back-to-line-start))
+    (check-equal? (after-edit "a\n  bc|d" back) "a\n  |d")
+    (check-equal? (after-edit "a\n  |d" back) "a\n|d")
+    (check-equal? (after-edit "a\n|  d" back) "a|  d"))
 
   (test-case "carets that meet become one"
     (check-equal? (after-move "a|b|" (go 'left) (go 'left)) "|ab")
