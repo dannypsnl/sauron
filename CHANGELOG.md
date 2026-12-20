@@ -64,7 +64,9 @@
   - searches while typing, also in large files; selected words are searched for when the bar opens
   - buttons, with their keys in a tip, to match case, whole words (a whole Racket name) and regular expressions,
     a bad regular expression is told in the bar
-  - DrRacket's menu items and keys to find work with it
+  - a second field replaces the current match with enter, all of them with c+enter, one undo reverts all;
+    with a regular expression, `\1` and the like put in the parts of the match
+  - DrRacket's menu items and keys to find and replace work with it, c+s+h shows the second field instead of c+s+r
 - the current project is analyzed when DrRacket starts, instead of only after switching to another project,
   references no longer say that files are not analyzed
 - definitions made by macros in other files are no longer taken for definitions of the file that uses them

@@ -3,6 +3,7 @@
 (provide search-view
          least-width
          one-row
+         two-rows
          box-top
          box-height
          box-radius)
@@ -11,19 +12,21 @@
          "keys.rkt"
          "../drawing/layout.rkt")
 
-(define one-row 38)
+(define-values (one-row second-row) (values 38 32))
+(define two-rows (+ one-row second-row))
 (define-values (box-top box-height box-radius) (values 6 26 5))
 (define-values (button-size icon-size gap) (values 24 16 2))
 (define toggle-step (+ button-size gap))
 (define box-right (+ (* 3 toggle-step) 4))
 (define after-box (+ box-right 8))
-(define least-width 300)
+(define least-width 336)
 
 (define (search-view type width height
-                     #:case? case? #:words? words? #:regexp? regexp?
+                     #:replace? replace? #:case? case? #:words? words? #:regexp? regexp?
                      #:trouble trouble #:asked? asked? #:index index #:count count
                      #:hovered hovered)
-  (define middle (+ box-top (/ box-height 2)))
+  (define-values (middle replace-middle)
+    (let ([middle (/ box-height 2)]) (values (+ box-top middle) (+ one-row middle))))
   (define (square x middle value on? shown-tip)
     (define top (- middle (/ button-size 2)))
     (define background (cond [on? 'selected] [(equal? hovered value) 'hovered] [else #f]))
@@ -42,7 +45,9 @@
                 (list (fill left (+ middle 8) text-width 1 0 (if on? 'accent-text 'dim)))
                 '())))
   (define close-left (- width 8 button-size))
-  (define count-left (+ after-box (* 2 toggle-step) 6))
+  (define divider (+ after-box toggle-step 4))
+  (define arrows (+ divider 5))
+  (define count-left (+ arrows (* 2 toggle-step) 6))
   (define-values (told color)
     (cond
       [trouble (values trouble 'danger)]
@@ -55,11 +60,20 @@
    (letters 0 'case "Aa" case? (tip "Match Case" case-key))
    (letters toggle-step 'words "wd" words? (tip "Match Whole Words" words-key))
    (letters (* 2 toggle-step) 'regexp ".*" regexp? (tip "Use Regular Expressions" regexp-key))
-   (picture after-box middle 'previous 'previous #f (tip "Previous Match" previous-key))
-   (picture (+ after-box toggle-step) middle 'next 'next #f (tip "Next Match" next-key))
+   (picture after-box middle 'replace 'replace replace? (tip "Toggle Replace" replace-key))
+   (list (fill divider (- middle 8) 1 16 0 'border))
+   (picture arrows middle 'previous 'previous #f (tip "Previous Match" previous-key))
+   (picture (+ arrows toggle-step) middle 'next 'next #f (tip "Next Match" next-key))
    (list (words count-left middle (shorten type 'ui told told-room 'end) 'ui color))
    (if trouble (list (tipped count-left box-top told-room box-height (tip trouble #f))) '())
    (picture close-left middle 'close 'close #f (tip "Close" leave-key))
+   (if replace?
+       (append
+        (end-of-box one-row)
+        (picture after-box replace-middle 'replace-next 'replace-next #f (tip "Replace Next Match" enter-key))
+        (picture (+ after-box toggle-step) replace-middle 'replace-all 'replace-all #f
+                 (tip "Replace All Matches" command+enter-key)))
+       '())
    (list (separator (sub1 height) width))))
 
 (define (end-of-box top)
@@ -72,8 +86,8 @@
 
   (define fixed (type (λ (font text) (* 7 (string-length text))) (λ (font) 16)))
   (define (view #:width [width 360] #:trouble [trouble #f] #:asked? [asked? #t] #:index [index #f] #:count [count 0]
-                #:words? [words? #f])
-    (search-view fixed width one-row #:case? #f #:words? words? #:regexp? #f
+                #:words? [words? #f] #:replace? [replace? #f])
+    (search-view fixed width (if replace? two-rows one-row) #:replace? replace? #:case? #f #:words? words? #:regexp? #f
                  #:trouble trouble #:asked? asked? #:index index #:count count #:hovered #f))
   (define (told items)
     (words-text (last (filter words? items))))
@@ -92,9 +106,10 @@
     (check-not-false (member "missing closing square bracket" (tips items))))
 
   (test-case "every control has a tip and can be clicked, also in the narrowest bar"
-    (define items (view #:width least-width #:index 9999 #:count 99999))
+    (define items (view #:width least-width #:index 9999 #:count 99999 #:replace? #t))
     (check-equal? (tips items)
-                  '("Match Case" "Match Whole Words" "Use Regular Expressions" "Previous Match" "Next Match" "Close"))
+                  '("Match Case" "Match Whole Words" "Use Regular Expressions" "Toggle Replace"
+                    "Previous Match" "Next Match" "Close" "Replace Next Match" "Replace All Matches"))
     (for ([item items] #:when (tipped? item))
       (match-define (tipped left top width height _) item)
       (check-true (<= 0 left (+ left width) least-width))

@@ -21,6 +21,7 @@
     (define worker #f)
     (define select-found? #f)
     (define waiting '())
+    (define replacing? #f)
     (define shown-index #f)
     (define after-edit (new timer% [notify-callback (λ () (look!))]))
 
@@ -118,10 +119,45 @@
                       [(selected? index) (modulo (add1 index) (vector-length matches))]
                       [else index]))))))
 
+    (define/public (replace! template)
+      (when-found
+       (λ ()
+         (define index (get-index))
+         (when index
+           (define new-text (replacement-of snapshot index template))
+           (define start (car (vector-ref matches index)))
+           (replace-matches! (list index) (list new-text))
+           (unless snapshot
+             (send text set-position (+ start (string-length new-text)))
+             (set! select-found? #t)
+             (look!))))))
+    (define/public (replace-all! template)
+      (when-found
+       (λ ()
+         (define last-to-first (range (sub1 (vector-length matches)) -1 -1))
+         (define original snapshot)
+         (replace-matches! last-to-first (for/list ([index (in-list last-to-first)])
+                                           (replacement-of original index template)))
+         (unless snapshot (look!)))))
+    (define/private (replacement-of original index template)
+      (if (query-regexp? asked)
+          (replacement original pattern (vector-ref matches index) template)
+          template))
+    (define/private (replace-matches! indexes new-texts)
+      (set! replacing? #t)
+      (send text begin-edit-sequence)
+      (for ([index (in-list indexes)] [new-text (in-list new-texts)])
+        (match-define (cons start end) (vector-ref matches index))
+        (send text insert new-text start end))
+      (set! replacing? #f)
+      (unless snapshot (set! matches (vector)))
+      (send text end-edit-sequence))
+
     (define/public (edited! start change)
       (set! snapshot #f)
-      (set! edits (cons (cons start change) edits))
-      (send after-edit start pause-after-edit #t))
+      (unless replacing?
+        (set! edits (cons (cons start change) edits))
+        (send after-edit start pause-after-edit #t)))
 
     (define/public (caret-moved!)
       (when (and (null? edits) (not (equal? (get-index) shown-index)))
@@ -157,6 +193,7 @@
     (define text (new (searched-text-mixin text:basic%)))
     (send text set-admin (new test-screen%))
     (send text insert content)
+    (send text set-max-undo-history 'forever)
     (send text set-position 0)
     (define search (new search%))
     (send search search-in! text)
@@ -242,6 +279,58 @@
         (check-true (send search looking?))
         (ask! search "are" #:regexp? #f)
         (check-equal? (selection text) '(61 64)))))
+
+  (define (content text) (send text get-text))
+
+  (test-case "replacing goes on to the next match, what was put in is not replaced again"
+    (call-with-search "one two one two one"
+      (λ (text search)
+        (ask! search "one")
+        (send search replace! "one more")
+        (await-matches search)
+        (check-equal? (content text) "one more two one two one")
+        (check-equal? (selection text) '(13 16))
+        (send search replace! "1")
+        (send search replace! "2")
+        (await-matches search)
+        (check-equal? (content text) "one more two 1 two 2")
+        (send text undo)
+        (check-equal? (content text) "one more two 1 two one"))))
+
+  (test-case "one undo reverts replacing all"
+    (call-with-search "one two one\ntwo one"
+      (λ (text search)
+        (ask! search "one")
+        (send search replace-all! "1")
+        (check-equal? (content text) "1 two 1\ntwo 1")
+        (await-matches search)
+        (check-equal? (vector-length (send search get-matches)) 0)
+        (send text undo)
+        (check-equal? (content text) "one two one\ntwo one")
+        (await-matches search)
+        (check-equal? (vector-length (send search get-matches)) 3))))
+
+  (test-case "a replacement is kept as it is, except for a regular expression: it can use the parts of the match"
+    (call-with-search "area-1 area-2"
+      (λ (text search)
+        (ask! search "area")
+        (send search replace-all! "\\1&")
+        (check-equal? (content text) "\\1&-1 \\1&-2")
+        (send text undo)
+        (ask! search "(\\w+)-(\\d)" #:regexp? #t)
+        (send search replace-all! "\\2-\\1")
+        (check-equal? (content text) "1-area 2-area"))))
+
+  (test-case "a locked text is not replaced"
+    (call-with-search "one two"
+      (λ (text search)
+        (ask! search "one")
+        (send text lock #t)
+        (send search replace! "1")
+        (send search replace-all! "1")
+        (check-equal? (content text) "one two")
+        (check-equal? (selection text) '(0 3))
+        (send text lock #f))))
 
   (test-case "images are skipped"
     (call-with-search "a b"

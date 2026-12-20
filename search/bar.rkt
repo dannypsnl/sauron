@@ -22,6 +22,7 @@
     (inherit open-drawing! add-canvas! redraw! get-parent get-tips)
 
     (define canvas #f)
+    (define replace? #f)
     (define content (new horizontal-panel% [parent this] [stretchable-height #f]))
     (define fields
       (new vertical-panel% [parent content] [min-width least-field] [stretchable-height #f]))
@@ -30,9 +31,14 @@
            [on-edit (λ () (send search ask! #:text (send asked get-text)))]))
     (define asked-canvas
       (new row-canvas% [parent fields] [editor asked] [field-height one-row]
-           [min-height one-row] [stretchable-height #f]))
+           [min-height one-row] [stretchable-height #f] [last? (λ () (not replace?))]))
+    (define template (new field-editor% [placeholder "Replace with"] [on-edit void]))
+    (define template-canvas
+      (new row-canvas% [parent fields] [editor template] [field-height box-height] [top 0]
+           [min-height (- two-rows one-row)] [stretchable-height #f]))
+    (send fields delete-child template-canvas)
     (define pane
-      (new search-pane% [search search] [act! (λ (value) (act! value))] [redraw (λ () (search-changed!))]))
+      (new search-pane% [search search] [replace? (λ () replace?)] [act! (λ (value) (act! value))] [redraw (λ () (search-changed!))]))
     (define/public (get-pane) pane)
     (define/public (get-field-editor) asked)
 
@@ -40,7 +46,25 @@
     (define/override (add-canvases!)
       (set! canvas (add-canvas! content pane #:takes-focus? #f))
       (send canvas min-width least-width)
-      (send canvas min-height one-row))
+      (send canvas min-height (height)))
+    (define/private (height) (if replace? two-rows one-row))
+
+    (define/public (replace-shown?) replace?)
+    (define/public (show-replace! on?)
+      (define leaving? (and (not on?) (send template-canvas has-focus?)))
+      (set! replace? on?)
+      (send fields change-children
+            (λ (_) (if on? (list asked-canvas template-canvas) (list asked-canvas))))
+      (when canvas (send canvas min-height (height)))
+      (send asked-canvas refresh)
+      (cond
+        [leaving? (focus-field!)]
+        [(and on? (shown?)) (focus-replacement!)])
+      (search-changed!))
+    (define/public (get-replacement-editor) template)
+    (define/public (focus-replacement!)
+      (send template select-all)
+      (send template-canvas focus))
 
     (define/public (search-changed!) (redraw! canvas))
     (define (follow-case! _name case?) (send search ask! #:case? case?))
@@ -59,7 +83,7 @@
     (define/public (focus-field!)
       (send asked select-all)
       (send asked-canvas focus))
-    (define/public (focused?) (send asked-canvas has-focus?))
+    (define/public (focused?) (or (send asked-canvas has-focus?) (send template-canvas has-focus?)))
 
     (define/public (act! value)
       (define asked-now (send search get-query))
@@ -69,12 +93,16 @@
         [(regexp) (send search ask! #:regexp? (not (query-regexp? asked-now)))]
         [(next) (send search step! 'forward)]
         [(previous) (send search step! 'backward)]
+        [(replace) (show-replace! (not replace?))]
+        [(replace-next) (send search replace! (send template get-text))]
+        [(replace-all) (send search replace-all! (send template get-text))]
+        [(other-field) (when replace? (if (send template-canvas has-focus?) (focus-field!) (focus-replacement!)))]
         [(close) (leave!)])
       (search-changed!))
 
     (define/override (on-subwindow-char receiver event)
       (define value
-        (for/first ([(key value) (in-dict keys)] #:when (pressed? key event)) value))
+        (for/first ([(key value) (in-dict (if (eq? receiver template-canvas) (append replacing-keys keys) keys))] #:when (pressed? key event)) value))
       (cond
         [value (act! value) #t]
         [else (super on-subwindow-char receiver event)]))))
@@ -82,20 +110,25 @@
 (define keys
   (list (cons enter-key 'next)
         (cons shift+enter-key 'previous)
+        (cons other-field-key 'other-field)
         (cons leave-key 'close)
         (cons case-key 'case)
         (cons words-key 'words)
         (cons regexp-key 'regexp)))
 
+(define replacing-keys
+  (list (cons enter-key 'replace-next)
+        (cons command+enter-key 'replace-all)))
+
 (define search-pane%
   (class pane%
-    (init-field search act!)
+    (init-field search act! replace?)
     (super-new)
     (inherit-field type width height hovered)
     (define/override (viewport+content) (values 0 0))
     (define/override (view)
       (define asked (send search get-query))
-      (search-view type width height
+      (search-view type width height #:replace? (replace?)
                    #:case? (query-case? asked) #:words? (query-words? asked) #:regexp? (query-regexp? asked)
                    #:trouble (send search get-trouble) #:asked? (non-empty-string? (query-text asked))
                    #:index (send search get-index) #:count (vector-length (send search get-matches))
@@ -104,6 +137,7 @@
 
 (define row-canvas%
   (class field-canvas%
+    (init-field [top box-top] [last? (λ () #t)])
     (inherit get-dc get-client-size horizontal-inset)
     (super-new)
     (horizontal-inset text-left)
@@ -113,12 +147,13 @@
       (define-values (width height) (get-client-size))
       (define dc (get-dc))
       (define edge (new dc-path%))
-      (send edge rounded-rectangle box-left box-top (+ width 20) box-height box-radius)
-      (send edge rounded-rectangle (add1 box-left) (add1 box-top) (+ width 20) (- box-height 2) (sub1 box-radius))
+      (send edge rounded-rectangle box-left top (+ width 20) box-height box-radius)
+      (send edge rounded-rectangle (add1 box-left) (add1 top) (+ width 20) (- box-height 2) (sub1 box-radius))
       (call-restoring-dc dc
         (λ ()
           (send dc set-smoothing 'smoothed)
           (send dc set-pen "black" 1 'transparent)
           (send dc set-brush (mix (background-color) (text-color) 0.15) 'solid)
           (send dc draw-path edge 0 0 'odd-even)
-          (send dc draw-rectangle 0 (sub1 height) width 1))))))
+          (when (last?)
+            (send dc draw-rectangle 0 (sub1 height) width 1)))))))

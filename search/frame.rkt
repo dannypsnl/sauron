@@ -3,11 +3,14 @@
 (provide with-search-bar)
 
 (require framework
+         string-constants
          "bar.rkt"
          "button.rkt"
+         "keys.rkt"
          "marks.rkt"
          "pattern.rkt"
-         "search.rkt")
+         "search.rkt"
+         "../drawing/shortcut.rkt")
 
 (define (with-search-bar frame%)
   (class* frame% (search-host<%>)
@@ -17,7 +20,7 @@
     (define show-code! void)
     (define get-code void)
     (super-new)
-    (inherit get-text-to-search)
+    (inherit edit-menu:get-show/hide-replace-item get-text-to-search)
     (define/private (get-focused-text) (or (get-text-to-search) (get-code)))
 
     (define/public (get-search-bar) bar)
@@ -25,6 +28,9 @@
       (set!-values (get-code show-code!) (values get-tab show-tab!))
       (set! bar (new search-bar% [parent (send tab-row get-parent)] [style '(deleted)]
                      [search finder] [leave! (λ () (hide-search))]))
+      (define-values (key prefix) (menu-shortcut replace-key))
+      (send (edit-menu:get-show/hide-replace-item) set-shortcut key)
+      (send (edit-menu:get-show/hide-replace-item) set-shortcut-prefix prefix)
       (set! button (new search-button% [parent (send tab-row get-end)]
                         [open? (λ () (not (search-hidden?)))]
                         [toggle! (λ () (if (search-hidden?) (open-search! #:focus? #t) (hide-search)))])))
@@ -79,6 +85,21 @@
       (send bar act! 'case))
     (define/override (edit-menu:find-case-sensitive-on-demand item)
       (send item check (preferences:get 'framework:case-sensitive-search?)))
+
+    (define/override (get-replace-visible?) (and bar (send bar replace-shown?)))
+    (define/override (set-replace-visible? on?) (send bar show-replace! on?))
+    (define/override (edit-menu:show/hide-replace-callback _item _event)
+      (define show? (or (search-hidden?) (not (get-replace-visible?))))
+      (when (search-hidden?) (open-search! #:focus? #t))
+      (set-replace-visible? show?)
+      #t)
+    (define/override (edit-menu:show/hide-replace-on-demand item)
+      (send item set-label (if (replacing?) (string-constant hide-replace-menu-item) (string-constant show-replace-menu-item))))
+    (define/override (edit-menu:replace-on-demand item) (send item enable (replacing?)))
+    (define/override (edit-menu:replace-all-on-demand item) (send item enable (replacing?)))
+    (define/private (replacing?) (and (not (search-hidden?)) (get-replace-visible?)))
+    (define/override (search-replace) (when (replacing?) (send bar act! 'replace-next)))
+    (define/override (replace-all) (when (replacing?) (send bar act! 'replace-all)))
 
     (define/public (focus-moved-to! text)
       (unless (search-hidden?)
@@ -246,4 +267,55 @@
         (send frame focus-moved-to! other)
         (settle! bar)
         (check-eq? (send (get-field search bar) get-text) other)
-        (check-equal? (marked other bar) '("area"))))))
+        (check-equal? (marked other bar) '("area")))))
+
+  (define (replacement-canvas bar) (send (send bar get-replacement-editor) get-canvas))
+  (define (press-replacing! bar key #:command? [command? #f])
+    (define mac? (eq? (system-type 'os) 'macosx))
+    (send bar on-subwindow-char (replacement-canvas bar)
+          (new key-event% [key-code key] [meta-down (and command? mac?)] [control-down (and command? (not mac?))]))
+    (settle! bar))
+
+  (test-case "Show Replace opens the bar with the replace field, enter there replaces, c+enter replaces all"
+    (call-with-frame "one two one two one"
+      (λ (frame code bar _row)
+        (choose! frame "Show Replace")
+        (check-false (send frame search-hidden?))
+        (check-true (send bar replace-shown?))
+        (type! bar "one")
+        (send (send bar get-replacement-editor) fill! "1")
+        (press-replacing! bar #\return)
+        (check-equal? (send code get-text) "1 two one two one")
+        (press-replacing! bar #\return #:command? #t)
+        (check-equal? (send code get-text) "1 two 1 two 1")
+        (choose! frame "Show Replace")
+        (check-false (send bar replace-shown?))
+        (check-false (send frame search-hidden?)))))
+
+  (test-case "Replace and Replace All in the menu work while the replace field is shown"
+    (call-with-frame "one two one"
+      (λ (frame code bar _row)
+        (define (usable? label)
+          (define item
+            (findf (λ (item) (and (is-a? item labelled-menu-item<%>) (equal? (send item get-plain-label) label)))
+                   (send (send frame get-edit-menu) get-items)))
+          (send item on-demand)
+          (send item is-enabled?))
+        (choose! frame "Find")
+        (check-equal? (map usable? '("Replace" "Replace All")) '(#f #f))
+        (send bar act! 'replace)
+        (check-equal? (map usable? '("Replace" "Replace All")) '(#t #t))
+        (type! bar "one")
+        (choose! frame "Replace")
+        (settle! bar)
+        (check-equal? (send code get-text) " two one")
+        (choose! frame "Replace All")
+        (check-equal? (send code get-text) " two "))))
+
+  (test-case "the key in the tip of the replace button is the key in the menu"
+    (call-with-frame ""
+      (λ (frame _code _bar _row)
+        (define item (send frame edit-menu:get-show/hide-replace-item))
+        (define-values (key prefix) (menu-shortcut replace-key))
+        (check-equal? (send item get-shortcut) key)
+        (check-equal? (send item get-shortcut-prefix) prefix)))))

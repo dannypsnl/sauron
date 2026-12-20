@@ -4,6 +4,7 @@
          compile-query
          not-text
          find-matches
+         replacement
          match-at-or-after
          match-before
          shift-matches)
@@ -52,6 +53,18 @@
     (if (= end length)
         (list->vector (reverse in-line))
         (search (add1 end) in-line))))
+
+(define (replacement text pattern found template)
+  (match-define (cons start end) found)
+  (define (line-edge from step edge at)
+    (let search ([position from])
+      (if (or (= position edge) (char=? (string-ref text (+ position at)) #\newline)) position (search (+ position step)))))
+  (define line-start (line-edge start -1 0 -1))
+  (define line-end (line-edge end 1 (string-length text) 0))
+  (define replaced
+    (regexp-replace pattern (substring text start line-end) template
+                    (string->bytes/utf-8 (substring text line-start start))))
+  (substring replaced 0 (- (string-length replaced) (- line-end end))))
 
 (define (count-until matches reached?)
   (let search ([low 0] [high (vector-length matches)])
@@ -120,6 +133,17 @@
 
   (test-case "nothing is looked for when nothing is asked"
     (check-false (compile-query (query "" #f #t #t))))
+
+  (test-case "parts of the match can be used in what replaces it, as in regexp-replace"
+    (define (replaced text asked template #:words? [words? #f])
+      (define pattern (compile-query (query asked #t words? #t)))
+      (for/list ([found (find-matches text pattern)])
+        (replacement text pattern found template)))
+    (check-equal? (replaced "area-1 x\narea-2" "(\\w+)-(\\d)" "\\2-\\1") '("1-area" "2-area"))
+    (check-equal? (replaced "ab" "." "<&\\0\\&\\\\>") '("<aa&\\>" "<bb&\\>"))
+    (check-equal? (replaced "面積 1 2" "(?<=面積 )(\\d)" "n\\1") '("n1"))
+    (check-equal? (replaced "aa a" "^(a)" "\\1b") '("ab"))
+    (check-equal? (replaced "ab abc" "(a|ab)" "<\\1>" #:words? #t) '("<ab>")))
 
   (test-case "images are not text"
     (define with-image (string #\a not-text #\b))
