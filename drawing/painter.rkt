@@ -50,6 +50,7 @@
           'bold (choice normal-control-font "Sans" #:weight 'semi-bold)
           'letter (choice normal-control-font "Sans" #:smaller 1 #:weight 'semi-bold)
           'small (choice normal-control-font "Sans" #:smaller 2)
+          'chevron (choice normal-control-font "Sans" #:smaller -4)
           'code (choice code-font "Monospace")))
 
 (define painter%

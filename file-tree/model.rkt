@@ -1,0 +1,300 @@
+#lang racket/base
+
+(provide tree%
+         hidden-shown-key
+         (struct-out row))
+
+(require racket/class
+         racket/list
+         racket/path
+         racket/set
+         racket/string
+         framework/preferences
+         "entries.rkt"
+         "watch.rkt"
+         "../project/filter.rkt")
+
+(struct row (entry depth open?) #:transparent)
+
+(define most-files 50000)
+(define hidden-shown-key 'sauron:hidden-files-shown?)
+
+(define tree%
+  (class object%
+    (init-field post on-change)
+    (super-new)
+
+    (field [root #f] [rows '()] [selected #f] [typed ""])
+    (define opened (set))
+    (define files #f)
+    (define latest-scan #f)
+    (define running? #f)
+    (define watched '())
+    (define stop-watching! void)
+
+    (unless (preferences:default-set? hidden-shown-key)
+      (preferences:set-default hidden-shown-key #f boolean?))
+    (define (show-hidden?) (preferences:get hidden-shown-key))
+
+    (define/public (start!)
+      (set! running? #t)
+      (go-to! (preferences:get 'current-project)))
+    (define/public (stop!)
+      (set! running? #f)
+      (watch! '()))
+
+    (define/private (go-to! project)
+      (define folder (and project (simplify-path (path->complete-path project))))
+      (unless (equal? folder root)
+        (set! root folder)
+        (set! selected #f)
+        (set! rows '()))
+      (refresh!)
+      (on-change))
+    (define (project-changed! _key project)
+      (when running? (go-to! project)))
+    (define (hidden-changed! _key _shown?)
+      (post (λ () (when running? (refresh!)))))
+    (preferences:add-callback 'current-project project-changed! #t)
+    (preferences:add-callback hidden-shown-key hidden-changed! #t)
+
+    (define/public (searching?) (not (string=? (string-trim typed) "")))
+    (define/public (scanning?) (and (searching?) (not files)))
+
+    (define/public (refresh!)
+      (if (searching?) (scan!) (show-tree!)))
+
+    (define/private (show-tree!)
+      (set!-values (files latest-scan) (values #f #f))
+      (show-rows! (if root (rows-in root 0) '()))
+      (watch! (if root
+                  (cons root (for/list ([shown (in-list rows)] #:when (row-open? shown)) (path-of shown)))
+                  '())))
+    (define/private (rows-in folder depth)
+      (append*
+       (for/list ([found (in-list (entries-in folder #:hidden? (show-hidden?)))])
+         (define open? (and (entry-folder? found) (set-member? opened (entry-path found))))
+         (cons (row found depth open?)
+               (if open? (rows-in (entry-path found) (add1 depth)) '())))))
+
+    (define/private (watch! folders)
+      (unless (equal? folders watched)
+        (stop-watching!)
+        (set! watched folders)
+        (set! stop-watching!
+              (if (null? folders)
+                  void
+                  (watch-folders folders
+                                 (λ () (post (λ () (when (eq? folders watched) (refresh!))))))))))
+
+    (define/public (search! text)
+      (define before typed)
+      (set! typed text)
+      (cond
+        [(not (searching?)) (show-tree!)]
+        [files (show-found!)]
+        [else (scan!)])
+      (when (and (searching?) (not (string=? before text)) (pair? rows))
+        (select! (path-of (first rows)))))
+    (define/private (scan!)
+      (define scan (gensym))
+      (define-values (folder hidden?) (values root (show-hidden?)))
+      (set! latest-scan scan)
+      (thread
+       (λ ()
+         (define found (if folder (files-under folder #:hidden? hidden? #:most most-files) '()))
+         (post (λ ()
+                 (when (eq? scan latest-scan)
+                   (define first-scan? (not files))
+                   (set! files found)
+                   (show-found!)
+                   (when (and first-scan? (pair? rows))
+                     (select! (path-of (first rows))))
+                   (on-change))))))
+      (on-change))
+    (define/private (show-found!)
+      (show-rows! (for/list ([found (in-list (matching typed files file-name entry-name))])
+                    (row found 0 #f))))
+    (define (file-name found) (path->string (file-name-from-path (entry-path found))))
+
+    (define/private (show-rows! new-rows)
+      (unless (equal? new-rows rows)
+        (define before (selected-index))
+        (set! rows new-rows)
+        (unless (selected-index)
+          (set! selected
+                (and before (pair? rows)
+                     (path-of (list-ref rows (min before (sub1 (length rows))))))))
+        (on-change)))
+
+    (define/public (selected-index)
+      (and selected (index-where rows (λ (shown) (equal? (path-of shown) selected)))))
+    (define/public (selected-row)
+      (define index (selected-index))
+      (and index (list-ref rows index)))
+    (define/public (select! path)
+      (set! selected path)
+      (on-change))
+    (define/public (move! steps)
+      (unless (null? rows)
+        (define index (selected-index))
+        (select! (path-of (list-ref rows (if index
+                                             (max 0 (min (+ index steps) (sub1 (length rows))))
+                                             0))))))
+
+    (define/public (toggle! folder)
+      (set! opened (if (set-member? opened folder) (set-remove opened folder) (set-add opened folder)))
+      (refresh!))
+    (define/public (step-in!)
+      (define shown (selected-row))
+      (when (and shown (entry-folder? (row-entry shown)))
+        (if (row-open? shown) (move! 1) (toggle! selected))))
+    (define/public (step-out!)
+      (define shown (selected-row))
+      (cond
+        [(not shown) (void)]
+        [(row-open? shown) (toggle! selected)]
+        [(positive? (row-depth shown)) (select! (folder-of selected))]))
+
+    (define/public (reveal! path)
+      (for ([folder (in-list (folders-between root path))])
+        (set! opened (set-add opened folder)))
+      (set! selected path)
+      (refresh!)
+      (on-change))
+    (define/public (moved! old-path new-path)
+      (when (set-member? opened old-path)
+        (set! opened (set-add (set-remove opened old-path) new-path)))
+      (reveal! new-path))
+
+    (define/public (chosen-folder)
+      (define shown (selected-row))
+      (cond
+        [(not shown) root]
+        [(entry-folder? (row-entry shown)) selected]
+        [else (folder-of selected)]))))
+
+(define (path-of shown) (entry-path (row-entry shown)))
+
+(define (folder-of path)
+  (apply build-path (drop-right (explode-path path) 1)))
+
+(define (folders-between root path)
+  (define steps (drop-right (explode-path (find-relative-path (simple-form-path root) path)) 1))
+  (for/list ([count (in-range 1 (add1 (length steps)))])
+    (apply build-path root (take steps count))))
+
+(module+ test
+  (require racket/async-channel
+           racket/file
+           rackunit
+           "../project/test-support.rkt")
+
+  (define (call-with-tree use . names)
+    (call-with-folder
+     (λ (folder)
+       (define project (normalize-path folder))
+       (for ([name (in-list names)])
+         (define path (build-path project name))
+         (make-directory* (path-only path))
+         (display-to-file "" path))
+       (call-with-test-preferences
+        #:current-project (path->string project)
+        (λ ()
+          (define events (make-async-channel))
+          (define tree (new tree% [post (λ (event) (async-channel-put events event))] [on-change void]))
+          (define (settle! holds?)
+            (check-true (for/or ([_ 200])
+                          (or (holds?)
+                              (begin
+                                (let ([event (sync/timeout 0.05 events)]) (when event (event)))
+                                #f)))))
+          (send tree start!)
+          (use tree project settle!)
+          (send tree stop!))))))
+  (define (shown tree)
+    (for/list ([r (get-field rows tree)])
+      (string-append (make-string (* 2 (row-depth r)) #\space) (entry-name (row-entry r)))))
+  (define (selected-name tree)
+    (define r (send tree selected-row))
+    (and r (entry-name (row-entry r))))
+
+  (test-case "the arrow keys walk into folders and out of them"
+    (call-with-tree
+     (λ (tree _project _settle!)
+       (check-equal? (shown tree) '("lib" "main.rkt"))
+       (send tree move! 1)
+       (send tree step-in!)
+       (check-equal? (shown tree) '("lib" "  deep" "  one.rkt" "main.rkt"))
+       (send tree step-in!)
+       (send tree step-in!)
+       (send tree step-in!)
+       (check-equal? (selected-name tree) "two.rkt")
+       (send tree step-out!)
+       (check-equal? (selected-name tree) "deep")
+       (send tree step-out!)
+       (send tree step-out!)
+       (check-equal? (selected-name tree) "lib")
+       (send tree step-out!)
+       (check-equal? (shown tree) '("lib" "main.rkt")))
+     "main.rkt" "lib/one.rkt" "lib/deep/two.rkt"))
+
+  (test-case "files changed elsewhere appear and disappear, the selection stays near"
+    (call-with-tree
+     (λ (tree project settle!)
+       (send tree toggle! (build-path project "lib"))
+       (send tree select! (build-path project "lib" "two.rkt"))
+       (display-to-file "" (build-path project "lib" "new.rkt"))
+       (settle! (λ () (equal? (shown tree) '("lib" "  new.rkt" "  one.rkt" "  two.rkt"))))
+       (check-equal? (selected-name tree) "two.rkt")
+       (delete-file (build-path project "lib" "two.rkt"))
+       (settle! (λ () (equal? (shown tree) '("lib" "  new.rkt" "  one.rkt"))))
+       (check-equal? (selected-name tree) "one.rkt"))
+     "lib/one.rkt" "lib/two.rkt"))
+
+  (test-case "searching finds files in closed folders, clearing it brings the tree back"
+    (call-with-tree
+     (λ (tree _project settle!)
+       (send tree search! "on")
+       (check-true (send tree scanning?))
+       (settle! (λ () (equal? (shown tree) '("lib/one.rkt" "lib/deep/icon.rkt"))))
+       (check-equal? (selected-name tree) "lib/one.rkt")
+       (send tree search! "icon")
+       (check-equal? (selected-name tree) "lib/deep/icon.rkt")
+       (send tree search! "nothing")
+       (check-equal? (shown tree) '())
+       (send tree search! "")
+       (check-equal? (shown tree) '("lib" "main.rkt")))
+     "main.rkt" "lib/one.rkt" "lib/deep/icon.rkt"))
+
+  (test-case "another project replaces the tree, coming back finds the same folders open"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (send tree toggle! (build-path project "lib"))
+       (preferences:set 'current-project (path->string (build-path project "lib")))
+       (check-equal? (shown tree) '("one.rkt"))
+       (preferences:set 'current-project #f)
+       (check-equal? (shown tree) '())
+       (preferences:set 'current-project (path->string project))
+       (check-equal? (shown tree) '("lib" "  one.rkt")))
+     "lib/one.rkt"))
+
+  (test-case "hidden files are shown when asked for"
+    (call-with-tree
+     (λ (tree _project settle!)
+       (check-equal? (shown tree) '("main.rkt"))
+       (preferences:set hidden-shown-key #t)
+       (settle! (λ () (equal? (shown tree) '(".gitignore" "main.rkt")))))
+     ".gitignore" "main.rkt"))
+
+  (test-case "a new file is revealed, a renamed folder stays open"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (send tree reveal! (build-path project "lib" "deep" "two.rkt"))
+       (check-equal? (shown tree) '("lib" "  deep" "    two.rkt"))
+       (check-equal? (send tree chosen-folder) (build-path project "lib" "deep"))
+       (rename-file-or-directory (build-path project "lib" "deep") (build-path project "lib" "far"))
+       (send tree moved! (build-path project "lib" "deep") (build-path project "lib" "far"))
+       (check-equal? (shown tree) '("lib" "  far" "    two.rkt"))
+       (check-equal? (selected-name tree) "far"))
+     "lib/deep/two.rkt")))
