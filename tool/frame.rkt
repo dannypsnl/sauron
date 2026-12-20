@@ -82,6 +82,10 @@
           (send tab-row take-tabs! panel))
         (send side-panel follow! (send (send (get-current-tab) get-defs) get-filename))
         (send side-panel refresh!))
+      (define/override (update-save-button)
+        (super update-save-button)
+        (unless (send (send (get-current-tab) get-defs) is-modified?)
+          (send side-panel refresh!)))
       (define/override (on-activate active?)
         (super on-activate active?)
         (when active?
