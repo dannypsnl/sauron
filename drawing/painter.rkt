@@ -168,4 +168,5 @@
                              (page-in (commit "abc" "subject" "origin"))
                              (for/list ([kind '(context added removed hunk remark)])
                                (page-in (diff-line kind 1 1 "中文 text"))))])
-            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel (paint view) x 19)))) 1))))))))
+            (define pixels (paint view))
+            (check-true (> (length (remove-duplicates (for/list ([x 400]) (pixel pixels x 19)))) 1))))))))
