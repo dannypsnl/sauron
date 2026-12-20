@@ -8,10 +8,11 @@
          "../drawing/layout.rkt"
          "model.rkt"
          "repository.rkt"
+         "shortcuts.rkt"
          "diff.rkt")
 
-(define divider-width 6)
 (define gap 10)
+(define cross-width 24)
 
 (struct numbering (old new cells))
 
@@ -56,19 +57,18 @@
                        (if note
                            (wrapped-words type note 40 (+ header-height (* viewport 1/3)) (- width 80) 'ui 'dim)
                            '()))))
-   (scrollbar width header-height viewport content scroll 'thumb hovered)
-   (list (fill 0 0 1 height 0 'border)
-         (target 0 0 divider-width height 'divider))))
+   (scrollbar width header-height viewport content scroll 'thumb hovered)))
 
 (define (header-items type key title detail offered hovered width)
   (define middle (/ header-height 2))
+  (define cross-left (- width margin cross-width))
   (define button-items
     (if offered
-        (button type (action-label offered) (- width margin) middle 'go-ahead
+        (button type (action-label offered) (- cross-left gap) middle 'go-ahead
                 #:tip (tip (if (eq? key 'outgoing) "Send these commits to the remote" "Bring these commits into the branch") #f)
                 #:look (if (action-enabled? offered) 'primary 'disabled) #:hovered hovered)
         '()))
-  (define right (if offered (- (fill-x (first button-items)) gap) (- width margin)))
+  (define right (- (if offered (fill-x (first button-items)) cross-left) gap))
   (define title-items
     (cond
       [(not title) '()]
@@ -85,7 +85,16 @@
        (list (words (+ detail-left gap) middle
                     (shorten type 'small (string-append "← " detail) (- right detail-left gap) 'start) 'small 'dim))
        '())
-   button-items))
+   button-items
+   (cross-items type cross-left middle hovered)))
+
+(define (cross-items type left middle hovered)
+  (define top (- middle (/ cross-width 2)))
+  (append
+   (if (eq? hovered 'leave) (list (fill left top cross-width cross-width 5 'hovered)) '())
+   (list (words (+ left (/ (- cross-width ((type-measure type) 'ui "✕")) 2)) middle "✕" 'ui 'dim)
+         (tipped left top cross-width cross-width (tip "Back to the code" leave-key))
+         (target left top cross-width cross-width 'leave))))
 
 (define (row-items type rows width viewport scroll scroll-x)
   (define height (page-row-height type rows))

@@ -4,12 +4,13 @@
          framework
          racket/gui/base
 
-         "../file-tree/panel.rkt"
          "../navigation/controls.rkt"
          "../navigation/history.rkt"
          "../project/projects.rkt"
          "../project/tracker.rkt"
          "../project/window.rkt"
+         "../side-panel/menu.rkt"
+         "../side-panel/panel.rkt"
          "../log.rkt")
 
 (define shown-key 'sauron:file-tree-shown?)
@@ -47,17 +48,21 @@
 
   (define drracket-frame-mixin
     (mixin (drracket:unit:frame<%> (class->interface drracket:unit:frame%)) ()
-      (inherit change-to-file change-to-tab find-matching-tab get-current-tab
+      (inherit change-to-file find-matching-tab get-current-tab
                get-definitions-canvas open-in-new-tab)
       (define side-by-side #f)
-      (define file-tree #f)
+      (define side-panel #f)
       (define editors #f)
       (super-new)
+      (unbind-cmd+k! (send this get-menu-bar))
       (add-history-buttons! (send (send this get-button-panel) get-parent))
 
       (define/private (focus-editor!)
         (send (get-definitions-canvas) focus))
-      (define/private (open-from-tree! path)
+      (define/override (change-to-tab tab)
+        (send side-panel show-code!)
+        (super change-to-tab tab))
+      (define/private (open-from-side-panel! path)
         (define tab (find-matching-tab path))
         (cond
           [tab (change-to-tab tab)]
@@ -72,51 +77,63 @@
 
       (define/override (update-save-message)
         (super update-save-message)
-        (send file-tree follow! (send (send (get-current-tab) get-defs) get-filename)))
+        (send side-panel follow! (send (send (get-current-tab) get-defs) get-filename))
+        (send side-panel refresh!))
+      (define/override (on-activate active?)
+        (super on-activate active?)
+        (when active?
+          (send side-panel refresh!)))
 
-      (define/private (toggle-file-tree!)
+      (define/private (toggle-side-panel!)
         (define shown? (not (preferences:get shown-key)))
         (preferences:set shown-key shown?)
-        (place-file-tree!)
+        (place-side-panel!)
         (cond
-          [shown?
-           (send file-tree open!)
-           (send (send (send file-tree get-search) get-canvas) focus)]
+          [shown? (send side-panel reopen!)]
           [else
-           (send file-tree rest!)
+           (send side-panel rest!)
            (focus-editor!)]))
-      (define/private (place-file-tree!)
+      (define/private (place-side-panel!)
         (send side-by-side change-children
-              (λ (_) (if (preferences:get shown-key) (list file-tree editors) (list editors)))))
+              (λ (_) (if (preferences:get shown-key) (list side-panel editors) (list editors)))))
+      (define/private (in-side-panel! act!)
+        (preferences:set shown-key #t)
+        (unless (memq side-panel (send side-by-side get-children))
+          (place-side-panel!))
+        (act!))
 
       (define/override (show on?)
         (super show on?)
         (when (and on? (preferences:get shown-key))
-          (queue-callback (λ () (when (send this is-shown?) (send file-tree open!))) #f)))
+          (queue-callback (λ () (when (send this is-shown?) (send side-panel open!))) #f)))
       (define/augment (on-close)
         (inner (void) on-close)
-        (send file-tree close!))
+        (send side-panel close!))
 
       (define/override (get-definitions/interactions-panel-parent)
         (set! side-by-side (new side-by-side% [parent (super get-definitions/interactions-panel-parent)]))
-        (set! file-tree
-              (new file-tree-panel% [parent side-by-side]
-                [open-file (λ (path) (remembering-place (λ () (open-from-tree! path))))]
+        (set! side-panel
+              (new side-panel% [parent side-by-side]
+                [open-file (λ (path) (remembering-place (λ () (open-from-side-panel! path))))]
                 [switch-project! show-project-window]
-                [leave! (λ () (focus-editor!))]
-                [get-editors all-definitions]))
+                [focus-code! (λ () (focus-editor!))]
+                [get-editors all-definitions]
+                [get-code-panel (λ () (send (get-definitions-canvas) get-parent))]))
         (set! editors (new vertical-panel% [parent side-by-side]))
-        (place-file-tree!)
+        (place-side-panel!)
         (new menu-item% [parent (send this get-show-menu)]
-          [label "Show/Hide File Tree"]
-          [callback (λ (c e) (toggle-file-tree!))]
-          ;;; c+y   show/hide file tree (on Linux, MacOS)
-          ;;; c+s+y show/hide file tree (on Windows)
+          [label "Show/Hide Side Panel"]
+          [callback (λ (c e) (toggle-side-panel!))]
+          ;;; c+y   show/hide side panel (on Linux, MacOS)
+          ;;; c+s+y show/hide side panel (on Windows)
           [shortcut #\y]
           [shortcut-prefix (case (system-type)
                              [(windows) '(ctl shift)]
                              [else (get-default-shortcut-prefix)])])
 
+        (add-version-control-items!
+         (send this get-show-menu)
+         (λ (direction) (in-side-panel! (λ () (send side-panel show-changes! direction)))))
         (add-history-items! (send this get-show-menu))
 
         (let ([edit-menu (send this get-edit-menu)])

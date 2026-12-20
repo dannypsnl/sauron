@@ -18,7 +18,7 @@
 
 (define model%
   (class object%
-    (init-field post on-change)
+    (init-field post on-change [on-show void])
     (super-new)
 
     (define current #f)
@@ -125,6 +125,7 @@
       (unless (equal? changed selected)
         (set! selected changed)
         (read-selected!))
+      (on-show)
       (on-change))
 
     (define/public (move! steps)
@@ -147,6 +148,7 @@
 
     (define/public (show-failure!)
       (set! shown 'failure)
+      (on-show)
       (on-change))
 
     (define/private (change-index! title work [succeed void])
@@ -235,6 +237,7 @@
       (when current
         (set! steps-taken (add1 steps-taken))
         (set! shown direction)
+        (on-show)
         (unless remote-activity
           (talk-to-remote! "Fetching…" "Fetch failed" network-worker fetch!))
         (on-change)))

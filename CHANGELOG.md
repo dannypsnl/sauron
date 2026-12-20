@@ -8,18 +8,19 @@
   - every Greek letter by name (`\alpha`, `\Alpha`), composed symbols (`\->`, `\=>`, `\|->`, `\:=`, `\_1`),
     descriptive names (`\therefore`, `\compose`) and DrRacket's TeX names
 - the autocompletion menu follows the color scheme, its text no longer takes the color of nearby code
-- a new version control window on c+k, drawn by [Skia](https://github.com/soegaard/skia-for-racket) on the GPU
-  - the changed files with the kind of their change on the left, the diff of the selected one on the right;
+- version control in the side panel, next to the files, drawn by [Skia](https://github.com/soegaard/skia-for-racket) on the GPU
+  - the changed files with the kind of their change; the diff of the chosen one is shown in place of the code,
+    escape, the cross or a click on a tab brings the code back;
     a checkbox stages and unstages, a dash means partly staged
-  - `↑1` and `↓1` next to the branch (also c+s+k and c+s+p) list the commits to push or to pull, a button goes ahead;
+  - `↑1` and `↓1` next to the branch list the commits to push or to pull, a button goes ahead;
     a branch that was never pushed is published
-  - up and down choose a file, space stages it, enter or a double click opens it, c+enter commits, escape closes
+  - up and down choose a file, space stages it, enter or a double click opens it, c+enter commits
   - "Discard all…" replaces "clean up", a right click discards one file; both ask first and name the files,
     ignored files stay even when the change to `.gitignore` is discarded
-  - git runs in the background; when it fails, its reason is shown in the window and the commit message is kept
+  - git runs in the background; when it fails, its reason is shown in place of the code and the commit message is kept
   - follows the color scheme, light and dark
   - the mouse resting on a button tells what it does and its shortcut
-  - Skia is only loaded when the window opens; it runs on macOS, Linux and Windows
+  - Skia is only loaded once the side panel or a window is shown; it runs on macOS, Linux and Windows
 - version control: commit messages are passed to git as typed, quotes and shell syntax in them no longer break
   the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected,
   renamed, copied and conflicted files are listed
@@ -38,7 +39,7 @@
   - compiled code and files ignored by git are dimmed
   - type to search the files of the whole project, enter or a double click opens
   - a right click creates, renames and deletes files and folders, f2 renames too
-  - no longer available: `git pull` and `git push` (use c+k), "Open terminal here" and the workspace manager
+  - no longer available: `git pull` and `git push` (use the side panel), "Open terminal here" and the workspace manager
 - renaming a file updates the requires of files that were not analyzed yet, renaming a folder updates the requires
   of the files in it; open files keep their unsaved changes, and the tab of a renamed file follows it
 - starting DrRacket no longer downloads the list of project templates

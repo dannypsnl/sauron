@@ -9,12 +9,8 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{c+enter} run selection, wrapper, next, or previous expression in REPL}
  ;;; project management
  @item{@litchar{c+m} open the project window to switch, open, or create projects}
- @item{@litchar{c+y} show/hide files viewer (Linux, MacOS only)}
- @item{@litchar{c+s+y} show/hide files viewer (Windows only)}
- ;;; version control
- @item{@litchar{c+k} open the version control window}
- @item{@litchar{c+s+k} list the commits to push}
- @item{@litchar{c+s+p} list the commits to pull}
+ @item{@litchar{c+y} show/hide the side panel (Linux, MacOS only)}
+ @item{@litchar{c+s+y} show/hide the side panel (Windows only)}
  ;;; refactor
  @item{@litchar{f2} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
@@ -62,7 +58,7 @@ REPL panel helps users quickly testing their ideas, it has a few key bindings ca
 
 @section{Version Control}
 
-@litchar{c+k} opens the version control window of the current project, @litchar{c+k} in it closes it. The changed files are on the left, the diff of the selected file is on the right. The window needs a GPU; when it cannot be used, the window tells why.
+@bold{Changes} at the top of the side panel lists the changed files of the current project. Choosing a file shows its diff in place of the code; @litchar{<esc>}, the cross above the diff or a click on a tab brings the code back. The panel needs a GPU; when it cannot be used, the panel tells why. The View menu has these commands too.
 
 @subsection{Changed files}
 
@@ -73,7 +69,7 @@ The letter behind a file tells what happened to it: @litchar{M} modified, @litch
  @item{@litchar{<space>} stages or unstages it}
  @item{@litchar{<enter>} or a double click opens it in DrRacket}
  @item{@litchar{<tab>} switches between the files and the commit message}
- @item{@litchar{<esc>} closes the window, the commit message is kept}
+ @item{@litchar{<esc>} goes back to the code, the commit message is kept}
  ]
 
 A right click on a file offers to discard its changes, @emph{Discard all…} discards the changes of all files and deletes the new ones. Both ask for confirmation first.
@@ -84,7 +80,7 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
 
 @subsection{Push/Pull}
 
-@litchar{↑1} next to the name of the branch means that one commit can be pushed, @litchar{↓1} that one can be pulled. A click, or @litchar{c+s+k} and @litchar{c+s+p}, fetches and lists these commits; nothing is pushed or pulled before you click the button above the list. A branch that was never pushed shows that it can be published: it is created on the remote and tracked.
+@litchar{↑1} next to the name of the branch means that one commit can be pushed, @litchar{↓1} that one can be pulled. A click, or the View menu, fetches and lists these commits; nothing is pushed or pulled before you click the button above the list. A branch that was never pushed shows that it can be published: it is created on the remote and tracked.
 
 @section{Project Management}
 
@@ -105,7 +101,7 @@ A new project needs a name, a location, and a template from @hyperlink["https://
 
 @subsection{File tree}
 
-The left side of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. It selects the file of the current tab. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
+The side panel on the left of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. @bold{Files} and @bold{Changes} at its top switch between the files and version control. It selects the file of the current tab. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
 
 @itemlist[
  @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}

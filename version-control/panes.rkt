@@ -15,7 +15,7 @@
 
 (define changes-pane%
   (class pane%
-    (init-field model)
+    (init-field model [page-shown? (λ () #t)])
     (inherit-field redraw type width height hovered pressed scroll shown-scroll)
     (inherit scroll-to!)
     (super-new)
@@ -27,18 +27,19 @@
       (define repository (send model get-repository))
       (define activity (send model get-activity))
       (define failure (send model get-failure))
+      (define shown (and (page-shown?) (send model get-shown)))
       (changes-view type width height
                     #:branch (and repository (repository-branch repository))
                     #:changes (send model changes)
                     #:staged (send model staged-in-bulk)
-                    #:selected (and (eq? (send model get-shown) 'diff) (send model get-selected))
-                    #:shown (send model get-shown)
+                    #:selected (and (eq? shown 'diff) (send model get-selected))
+                    #:shown shown
                     #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [else #f])
                     #:hovered hovered
                     #:scroll (round shown-scroll)))
 
     (define/public (move! steps)
-      (send model move! steps)
+      (send model move! (if (page-shown?) steps 0))
       (define selected (send model get-selected))
       (when (and type selected)
         (scroll-to! (offset-to-show type (send model changes) selected height scroll)))
@@ -83,7 +84,7 @@
 
 (define page-pane%
   (class pane%
-    (init-field model resize)
+    (init-field model [leave! void])
     (inherit-field redraw type width height hovered shown-scroll)
     (inherit scroll-to!)
     (super-new)
@@ -116,11 +117,10 @@
         (set! scroll-x (max 0 (min (+ scroll-x distance-x) furthest-x))))
       (super scroll-by! distance-x distance-y))
 
-    (define/override (drag! value x)
-      (when (eq? value 'divider) (resize x)))
-
     (define/override (activate! value)
-      (when (eq? value 'go-ahead) (send model go-ahead!)))))
+      (case value
+        [(go-ahead) (send model go-ahead!)]
+        [(leave) (leave!)]))))
 
 (module+ test
   (require rackunit
@@ -212,7 +212,7 @@
   (test-case "events that come before the first drawing are ignored"
     (call-with-files '("a")
       (λ (model pane)
-        (for ([unseen (list pane (new page-pane% [model model] [redraw void] [resize void]))])
+        (for ([unseen (list pane (new page-pane% [model model] [redraw void]))])
           (send unseen scroll-by! 10 10)
           (send unseen press! 10 50)
           (send unseen point! 10 50)
@@ -252,7 +252,7 @@
        (for ([name '("a" "b")])
          (display-lines-to-file (for/list ([i 100]) (make-string 200 #\x)) name))
        (define model (open-model))
-       (define page (new page-pane% [model model] [redraw void] [resize void]))
+       (define page (new page-pane% [model model] [redraw void]))
        (define (texts-left) (for/first ([item (draw! page)] #:when (clip? item))
                               (words-x (first (clip-items (last (clip-items item)))))))
        (define start (texts-left))
@@ -269,21 +269,35 @@
        (check-equal? (get-field shown-scroll page) 0)
        (check-equal? (texts-left) start))))
 
-  (test-case "the divider is dragged, going ahead needs a click on the button"
+  (test-case "commits are sent only after a click on the button, the cross leaves the page"
     (call-with-clone #:ahead '("a")
       (λ ()
         (define model (open-model))
-        (define resized '())
+        (define left? #f)
         (define pane (new changes-pane% [model model] [redraw void]))
-        (define page (new page-pane% [model model] [redraw void] [resize (λ (x) (set! resized (cons x resized)))]))
+        (define page (new page-pane% [model model] [redraw void] [leave! (λ () (set! left? #t))]))
         (click! pane 'outgoing)
         (settle! model)
-        (send page items fixed 300 300 0)
-        (send page press! 2 150)
-        (send page point! -40 150)
-        (send page release! -40 150)
-        (check-equal? resized '(-40))
         (check-equal? (length (branch-outgoing (repository-branch (send model get-repository)))) 1)
         (click! page 'go-ahead)
         (settle! model)
-        (check-equal? (branch-outgoing (repository-branch (send model get-repository))) '())))))
+        (check-equal? (branch-outgoing (repository-branch (send model get-repository))) '())
+        (check-false left?)
+        (click! page 'leave)
+        (check-true left?))))
+
+  (test-case "nothing is marked while the code is shown, the first step shows the selected file"
+    (call-with-files '("a" "b")
+      (λ (model _pane)
+        (define shown? #f)
+        (define pane (new changes-pane% [model model] [redraw void] [page-shown? (λ () shown?)]))
+        (define (marked?)
+          (for*/or ([item (draw! pane)] #:when (clip? item) [inner (clip-items item)])
+            (and (fill? inner) (eq? (fill-color inner) 'selected))))
+        (check-false (marked?))
+        (send pane move! 1)
+        (check-equal? (change-filename (send model get-selected)) "a")
+        (set! shown? #t)
+        (check-true (marked?))
+        (send pane move! 1)
+        (check-equal? (change-filename (send model get-selected)) "b")))))

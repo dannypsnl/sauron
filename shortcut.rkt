@@ -5,7 +5,6 @@
          "navigation/history.rkt"
          "collect/api.rkt"
          "references/window.rkt"
-         "version-control/window.rkt"
          "project/window.rkt")
 
 (define-syntax-parser cmd/ctrl+
@@ -226,10 +225,6 @@
             (send editor uncomment-selection start end)
             (send editor comment-out-selection start end))
         (send editor set-position start)))))
-
-(cmd/ctrl+ "k" (λ (editor event) (show-version-control)))
-(cmd/ctrl+ "s:k" (λ (editor event) (show-version-control 'outgoing)))
-(cmd/ctrl+ "s:p" (λ (editor event) (show-version-control 'incoming)))
 
 (cmd/ctrl+ "m" (λ (editor event) (show-project-window)))
 
