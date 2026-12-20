@@ -6,6 +6,7 @@
          "entries.rkt"
          "model.rkt"
          "pane.rkt"
+         (only-in "view.rkt" name-height)
          "../drawing/field.rkt"
          "../drawing/mixin.rkt"
          "../drawing/shortcut.rkt"
@@ -16,14 +17,15 @@
 (define open-key (shortcut #\return))
 (define leave-key (shortcut 'escape))
 (define rename-key (shortcut 'f2))
+(define new-file-key (shortcut #\n #:command? #t))
 
-(define (ask-name parent title name valid?)
-  (get-text-from-user title "Name:" parent name #:validate valid?))
+(define delete-key (shortcut #\backspace))
+
+(struct naming (trouble-of finish!))
 
 (define file-tree-panel%
   (class (drawing-mixin vertical-panel%)
-    (init-field open-file switch-project! leave! get-editors
-                [choose-name ask-name])
+    (init-field open-file switch-project! leave! get-editors)
     (super-new)
     (inherit open-drawing! add-canvas! redraw! close-canvases! get-top-level-window)
 
@@ -39,9 +41,21 @@
            [min-height search-height] [stretchable-height #f]))
     (define tree
       (new tree% [post (λ (event) (queue-callback event #f))]
-           [on-change (λ () (redraw! canvas))]))
+           [on-change (λ () (tree-changed!))]))
     (define pane
-      (new tree-pane% [model tree] [switch-project! switch-project!] [redraw (λ () (redraw! canvas))]))
+      (new tree-pane% [model tree] [switch-project! switch-project!] [redraw (λ () (redraw! canvas))]
+           [before-press! (λ () (begin0 (not asked) (stop-naming!) (send search-canvas focus)))]))
+    (define asked #f)
+    (define name-field
+      (new field-editor% [placeholder "Name"]
+           [on-edit (λ () (send pane show-trouble! (name-trouble)))]))
+    (define tree-area
+      (new tree-area% [parent content] [place-of-name (λ (width) (send pane name-place width))]))
+    (define name-canvas
+      (new name-canvas% [parent tree-area] [editor name-field] [field-height (- name-height 2)]
+           [on-blur (λ () (stop-naming!))]))
+    (send tree-area delete-child name-canvas)
+    (define/public (get-name-field) name-field)
     (define/public (get-tree) tree)
     (define/public (get-search) search)
     (define/public (get-pane) pane)
@@ -49,7 +63,7 @@
     (define/override (get-content) content)
     (define/override (add-canvases!)
       (set! canvas
-            (add-canvas! content pane #:takes-focus? #f
+            (add-canvas! tree-area pane #:takes-focus? #f
                          #:on-double-click (λ (x y) (open-at! x y))
                          #:on-right-click (λ (x y) (show-menu! x y)))))
 
@@ -59,10 +73,42 @@
     (define/public (follow! path)
       (send tree follow! path)
       (send pane show-selected!))
-    (define/public (rest!) (send tree stop!))
+    (define/public (rest!)
+      (stop-naming!)
+      (send tree stop!))
     (define/public (close!)
       (rest!)
       (close-canvases!))
+
+    (define (tree-changed!)
+      (redraw! canvas)
+      (when asked
+        (if (send tree naming-index)
+            (send tree-area container-flow-modified)
+            (stop-naming!))))
+    (define (ask-name! name trouble-of finish!)
+      (set! asked (naming trouble-of finish!))
+      (send name-field fill! name)
+      (send name-field set-position 0 (string-length (regexp-replace #rx"(?<=.)[.][^.]*$" name "")))
+      (send pane show-name!)
+      (send tree-area change-children (λ (children) (append (remq name-canvas children) (list name-canvas))))
+      (send name-canvas focus))
+    (define (name-trouble)
+      (define name (send name-field get-line))
+      (and asked (not (string=? name "")) ((naming-trouble-of asked) name)))
+    (define (accept-name!)
+      (define name (send name-field get-line))
+      (unless (or (string=? name "") (name-trouble))
+        (define finish! (naming-finish! asked))
+        (stop-naming!)
+        (send search-canvas focus)
+        (finish! name)))
+    (define/public (stop-naming!)
+      (when asked
+        (set! asked #f)
+        (send tree-area change-children (λ (children) (remq name-canvas children)))
+        (send pane show-trouble! #f)
+        (send tree stop-naming!)))
 
     (define (open-at! x y)
       (define shown (send pane row-at x y))
@@ -83,21 +129,24 @@
           (tell "Open" (format "~a is not a text file." (file-name-from-path path)))))
 
     (define (show-menu! x y)
+      (stop-naming!)
       (define shown (send pane row-at x y))
       (when (get-field root tree)
         (send tree select! (and shown (entry-path (row-entry shown))))
         (send canvas popup-menu (menu-for (and shown (row-entry shown))) x y)))
     (define/public (menu-for chosen)
       (define menu (new popup-menu%))
-      (define (add! label action)
-        (new menu-item% [parent menu] [label label] [callback (λ (_item _event) (action))]))
-      (add! "New File…" (λ () (create! "New File" create-file!)))
-      (add! "New Folder…" (λ () (create! "New Folder" make-directory)))
+      (define (add! label action [key #f])
+        (define-values (letter prefix) (if key (menu-shortcut key) (values #f '())))
+        (new menu-item% [parent menu] [label label] [callback (λ (_item _event) (action))]
+             [shortcut letter] [shortcut-prefix prefix]))
+      (add! "New File…" new-file! new-file-key)
+      (add! "New Folder…" (λ () (create! "New Folder" make-directory #:folder? #t)))
       (define project? (or (not chosen) (project-itself? chosen)))
       (unless project?
         (new separator-menu-item% [parent menu])
-        (add! "Rename…" (λ () (rename! (entry-path chosen))))
-        (add! "Delete…" (λ () (delete! chosen))))
+        (add! "Rename…" (λ () (rename! chosen)) rename-key)
+        (add! "Delete…" (λ () (delete! chosen)) delete-key))
       (when (or project? (entry-folder? chosen))
         (new separator-menu-item% [parent menu]))
       (cond
@@ -114,45 +163,57 @@
         (action)
         #t))
 
-    (define (create! title make!)
+    (define (new-file!) (create! "New File" create-file! #:folder? #f))
+    (define/public (press-key! event)
+      (define new? (pressed? new-file-key event))
+      (when new? (new-file!))
+      new?)
+    (define (create! title make! #:folder? folder?)
+      (stop-naming!)
       (define folder (send tree chosen-folder))
-      (define name (choose-name (get-top-level-window) title "" (λ (name) (usable-name? folder name))))
-      (when name
-        (define path (build-path folder name))
-        (when (attempt title (λ () (make! path)))
-          (send search fill! "")
-          (send tree reveal! path)
-          (send pane show-selected!)
-          (when (file-exists? path)
-            (open-file path)))))
+      (send search fill! "")
+      (send tree name-new! folder #:folder? folder?)
+      (ask-name!
+       ""
+       (λ (name) (trouble-in folder name))
+       (λ (name)
+         (define path (build-path folder name))
+         (when (attempt title (λ () (make! path)))
+           (send tree reveal! path)
+           (send pane show-selected!)
+           (when (file-exists? path)
+             (open-file path))))))
 
     (define (project-itself? chosen)
       (equal? (entry-path chosen) (get-field root tree)))
-    (define (rename-selected!)
+    (define (change-selected! act!)
       (define shown (send tree selected-row))
       (unless (or (not shown) (project-itself? (row-entry shown)))
-        (rename! (entry-path (row-entry shown)))))
-    (define (rename! path)
+        (act! (row-entry shown))))
+    (define (rename! chosen)
+      (define path (entry-path chosen))
       (define-values (folder old-name _folder?) (split-path path))
       (define old (path->string old-name))
-      (define name
-        (choose-name (get-top-level-window) "Rename" old
-                     (λ (name) (or (string-ci=? name old) (usable-name? folder name)))))
-      (when (and name (not (string=? name old)) (not (get-field activity pane)))
-        (define new-path (build-path folder name))
-        (send pane show-activity! "Renaming…")
-        (rename-updating-requires!
-         path new-path
-         #:project (get-field root tree) #:get-editors get-editors #:post queue-callback
-         #:done (λ (missed)
+      (unless (get-field activity pane)
+        (send tree name-again! path)
+        (ask-name! old
+                   (λ (name) (and (not (string-ci=? name old)) (trouble-in folder name)))
+                   (λ (name) (unless (string=? name old) (move! path (build-path folder name)))))))
+    (define (move! path new-path)
+      (define old (file-name-from-path path))
+      (send pane show-activity! "Renaming…")
+      (rename-updating-requires!
+       path new-path
+       #:project (get-field root tree) #:get-editors get-editors #:post queue-callback
+       #:done (λ (missed)
+                (send pane show-activity! #f)
+                (send tree moved! path new-path)
+                (unless (null? missed)
+                  (tell "Rename" (format "Some requires of ~a could not be updated in:\n\n~a" old
+                                         (string-join (map path->string missed) "\n")))))
+       #:failed (λ (reason)
                   (send pane show-activity! #f)
-                  (send tree moved! path new-path)
-                  (unless (null? missed)
-                    (tell "Rename" (format "Some requires of ~a could not be updated in:\n\n~a" old
-                                           (string-join (map path->string missed) "\n")))))
-         #:failed (λ (reason)
-                    (send pane show-activity! #f)
-                    (tell "Rename" reason)))))
+                  (tell "Rename" reason))))
 
     (define (delete! chosen)
       (define path (entry-path chosen))
@@ -171,14 +232,39 @@
         (and (not (or (send event get-meta-down) (send event get-control-down) (send event get-alt-down)))
              (send event get-key-code)))
       (cond
+        [(and asked (pressed? open-key event)) (accept-name!) #t]
+        [(and asked (pressed? leave-key event)) (stop-naming!) (send search-canvas focus) #t]
+        [asked (super on-subwindow-char receiver event)]
         [(pressed? open-key event) (press open-selected!)]
         [(pressed? leave-key event) (if nothing-typed? (leave!) (send search fill! "")) #t]
-        [(pressed? rename-key event) (press rename-selected!)]
+        [(pressed? rename-key event) (press (λ () (change-selected! rename!)))]
+        [(and (pressed? delete-key event) (string=? (send search get-text) "")) (press (λ () (change-selected! delete!)))]
         [(eq? key 'up) (press (λ () (send tree move! -1)))]
         [(eq? key 'down) (press (λ () (send tree move! 1)))]
         [(and nothing-typed? (eq? key 'right)) (press (λ () (send tree step-in!)))]
         [(and nothing-typed? (eq? key 'left)) (press (λ () (send tree step-out!)))]
         [else (super on-subwindow-char receiver event)]))))
+
+(define tree-area%
+  (class panel%
+    (init-field place-of-name)
+    (super-new)
+    (inherit get-children)
+    (define/override (place-children info width height)
+      (for/list ([child (in-list (get-children))])
+        (if (is-a? child name-canvas%) (place-of-name width) (list 0 0 width height))))))
+
+(define name-canvas%
+  (class field-canvas%
+    (init-field on-blur)
+    (super-new)
+    (inherit horizontal-inset has-focus? get-top-level-window)
+    (horizontal-inset 4)
+    (define/override (on-focus on?)
+      (super on-focus on?)
+      (unless on?
+        (queue-callback
+         (λ () (unless (memq (send (get-top-level-window) get-focus-window) (list #f this)) (on-blur))))))))
 
 (define (create-file! path)
   (call-with-output-file path
@@ -192,19 +278,21 @@
       (call-with-input-file path (λ (in) (read-bytes 1024 in)))))
   (or (eof-object? start) (not (regexp-match? #rx#"\0" start))))
 
-(define (usable-name? folder name)
-  (and (not (string=? (string-trim name) ""))
-       (not (regexp-match? #rx"[/\\\0]" name))
-       (not (member name '("." "..")))
-       (let ([path (build-path folder name)])
-         (not (or (file-exists? path) (directory-exists? path) (link-exists? path))))))
+(define (trouble-in folder name)
+  (cond
+    [(regexp-match #rx"[/\\\0]" name) => (λ (found) (format "No ~a in names" (first found)))]
+    [(member name '("." "..")) "Reserved name"]
+    [else
+     (define path (build-path folder name))
+     (and (or (file-exists? path) (directory-exists? path) (link-exists? path))
+          "Already exists")]))
 
 (module+ test
   (require racket/file
            rackunit
            "../project/test-support.rkt")
 
-  (define (call-with-panel use #:name [name (λ (_old) (error "no name should be asked"))] . files)
+  (define (call-with-panel use . files)
     (call-with-folder
      (λ (folder)
        (define project (normalize-path folder))
@@ -222,16 +310,17 @@
                  [open-file (λ (path) (note! 'open (path->string (find-relative-path project path))))]
                  [switch-project! (λ () (note! 'switch))]
                  [leave! (λ () (note! 'leave))]
-                 [get-editors (λ () '())]
-                 [choose-name (λ (_parent _title old valid?)
-                                (define chosen (name old))
-                                (and chosen (valid? chosen) chosen))]))
+                 [get-editors (λ () '())]))
           (send panel open!)
           (use panel project (λ () (begin0 events (set! events '()))))
           (send panel close!))))))
   (define (press! panel . keys)
     (for ([key (in-list keys)])
       (send panel on-subwindow-char (send (send panel get-search) get-canvas) (new key-event% [key-code key]))))
+  (define (type-name! panel name)
+    (define field (send panel get-name-field))
+    (send field insert name)
+    (press! panel #\return))
   (define (shown panel)
     (for/list ([r (get-field rows (send panel get-tree))] #:unless (and (zero? (row-depth r)) (row-open? r)))
       (entry-name (row-entry r))))
@@ -261,7 +350,7 @@
     (call-with-panel
      (λ (panel _project events)
        (define pane (send panel get-pane))
-       (define canvas (last (send (first (send panel get-children)) get-children)))
+       (define canvas (first (send (last (send (first (send panel get-children)) get-children)) get-children)))
        (send pane items (send (send panel get-painter) get-type) 200 400 0)
        (define (row-middle index)
          (for/first ([y (in-range 400)]
@@ -287,30 +376,89 @@
      "lib/one.rkt" "main.rkt"))
 
   (test-case "a new file goes into the selected folder and is opened"
-    (define answer "two.rkt")
     (call-with-panel
-     #:name (λ (_old) answer)
      (λ (panel project events)
        (press! panel 'down 'down)
        (choose! panel "New File…")
+       (check-equal? (shown panel) '("lib" "" "one.rkt"))
+       (type-name! panel "two.rkt")
        (check-equal? (shown panel) '("lib" "one.rkt" "two.rkt"))
        (check-equal? (file->string (build-path project "lib" "two.rkt")) "#lang racket\n")
        (check-equal? (events) '((open "lib/two.rkt")))
-       (for ([unusable '("one.rkt" "a/b.rkt" " " "..")])
-         (set! answer unusable)
-         (choose! panel "New File…"))
+       (for ([unusable '("one.rkt" "a/b.rkt" " " "..")]
+             [told '("Already exists" "No / in names" #f "Reserved name")])
+         (choose! panel "New File…")
+         (type-name! panel unusable)
+         (check-equal? (get-field trouble (send panel get-pane)) told)
+         (press! panel 'escape))
        (check-equal? (shown panel) '("lib" "one.rkt" "two.rkt"))
-       (set! answer "deep")
        (choose! panel "New Folder…")
+       (type-name! panel "deep")
        (check-equal? (shown panel) '("lib" "deep" "one.rkt" "two.rkt"))
        (check-equal? (events) '()))
      "lib/one.rkt"))
 
+  (test-case "cmd+n creates a file next to the selected file, inside the selected folder, or in the project"
+    (call-with-panel
+     (λ (panel _project events)
+       (define (create! name)
+         (check-true (send panel press-key! (new key-event% [key-code #\n] [meta-down mac?] [control-down (not mac?)])))
+         (type-name! panel name)
+         (events))
+       (define mac? (eq? (system-type 'os) 'macosx))
+       (check-equal? (create! "top.rkt") '((open "top.rkt")))
+       (press! panel 'up)
+       (check-equal? (entry-name (row-entry (send (send panel get-tree) selected-row))) "main.rkt")
+       (press! panel 'up)
+       (check-equal? (create! "in.rkt") '((open "lib/in.rkt")))
+       (check-equal? (create! "next.rkt") '((open "lib/next.rkt")))
+       (check-false (send panel press-key! (new key-event% [key-code #\n]))))
+     "lib/one.rkt" "main.rkt"))
+
+  (test-case "a click elsewhere drops the new name, the name field stays inside the tree"
+    (call-with-panel
+     (λ (panel _project _events)
+       (define pane (send panel get-pane))
+       (define (draw!) (send pane items (send (send panel get-painter) get-type) 200 400 0))
+       (draw!)
+       (check-equal? (send pane name-place 200) '(0 0 0 0))
+       (press! panel 'down)
+       (choose! panel "New File…")
+       (draw!)
+       (match-define (list left top width height) (send pane name-place 200))
+       (check-equal? (row-entry (send pane row-at left (+ top (quotient height 2))))
+                     (row-entry (second (get-field rows (send panel get-tree)))))
+       (check-true (<= (+ left width) 200))
+       (send pane press! 50 200)
+       (send pane release! 50 200)
+       (check-equal? (shown panel) '("main.rkt")))
+     "main.rkt"))
+
+  (test-case "backspace deletes the selected file, not while a search is typed"
+    (call-with-panel
+     (λ (panel _project _events)
+       (define asked 0)
+       (parameterize ([current-message-box (λ _ (set! asked (add1 asked)) 1)])
+         (press! panel 'down #\backspace)
+         (check-equal? (list asked (shown panel)) '(0 ("a.rkt" "b.rkt")))
+         (press! panel 'down)
+         (send (send panel get-search) fill! "b")
+         (press! panel #\backspace)
+         (check-equal? asked 0)
+         (send (send panel get-search) fill! "")
+         (send (send panel get-tree) select! (entry-path (row-entry (second (get-field rows (send panel get-tree))))))
+         (press! panel #\backspace)
+         (check-equal? (list asked (shown panel)) '(1 ("b.rkt")))))
+     "a.rkt" "b.rkt"))
+
   (test-case "a renamed file stays selected"
     (call-with-panel
-     #:name (λ (old) (string-append "new-" old))
      (λ (panel _project _events)
-       (press! panel 'down 'f2 'down 'down 'f2)
+       (press! panel 'down 'f2 'escape 'down 'down 'f2)
+       (define field (send panel get-name-field))
+       (check-equal? (list (send field get-text) (send field get-end-position)) '("b.rkt" 1))
+       (send field set-position 0)
+       (type-name! panel "new-")
        (check-true (eventually? (λ () (equal? (shown panel) '("a.rkt" "new-b.rkt")))))
        (check-equal? (send (send panel get-tree) selected-index) 2)
        (check-false (get-field activity (send panel get-pane))))

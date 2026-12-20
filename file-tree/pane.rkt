@@ -3,6 +3,7 @@
 (provide tree-pane%)
 
 (require racket/class
+         racket/math
          racket/string
          "entries.rkt"
          "model.rkt"
@@ -14,14 +15,17 @@
 
 (define tree-pane%
   (class pane%
-    (init-field model switch-project!)
+    (init-field model switch-project! [before-press! (λ () #t)])
     (inherit-field type width height hovered pressed scroll shown-scroll redraw)
     (inherit scroll-to!)
     (super-new)
 
-    (field [activity #f])
+    (field [activity #f] [trouble #f])
     (define/public (show-activity! text)
       (set! activity text)
+      (redraw))
+    (define/public (show-trouble! text)
+      (set! trouble text)
       (redraw))
 
     (define/override (viewport+content)
@@ -32,6 +36,7 @@
                  #:activity activity
                  #:rows (get-field rows model) #:selected (send model selected-index)
                  #:searching? (send model searching?)
+                 #:naming (send model naming-index) #:trouble trouble
                  #:message (message root)
                  #:hovered hovered #:scroll (round shown-scroll)))
 
@@ -48,6 +53,27 @@
       (when (and type index)
         (define-values (viewport _content) (viewport+content))
         (scroll-to! (offset-to-show type index viewport scroll))))
+
+    (define/public (show-name!)
+      (define index (send model naming-index))
+      (when (and type index)
+        (define-values (viewport _content) (viewport+content))
+        (scroll-to! (offset-to-show type (add1 index) viewport (min scroll (offset-to-show type index viewport scroll)))
+                    #:at-once? #t)))
+    (define/public (name-place width)
+      (define index (send model naming-index))
+      (cond
+        [(and type index)
+         (define-values (left top box-width)
+           (name-box type width index (list-ref (get-field rows model) index) (send model searching?) (round shown-scroll)))
+         (map exact-round (list (+ left 1) (+ top 1) (- box-width 2) (- name-height 2)))]
+        [else '(0 0 0 0)]))
+    (define/override (scroll-by! distance-x distance-y)
+      (unless (send model naming-index)
+        (super scroll-by! distance-x distance-y)))
+    (define/override (press! x y)
+      (when (before-press!)
+        (super press! x y)))
 
     (define/public (row-at x y)
       (define value (and type (target-at (view) x y)))

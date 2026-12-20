@@ -25,6 +25,7 @@
     (super-new)
 
     (field [root #f] [rows '()] [selected #f] [typed ""])
+    (define naming #f)
     (define followed #f)
     (define behind? #f)
     (define opened (set))
@@ -103,9 +104,12 @@
       (define open? (and (entry-folder? found) (set-member? opened (entry-path found))))
       (cons (row found depth open?)
             (if open?
-                (append* (for/list ([inside (in-list (entries-in (entry-path found) ignored
-                                                                 #:all-ignored? (entry-ignored? found)))])
-                           (rows-from inside (add1 depth))))
+                (append (if (and (draft? naming) (equal? (entry-path naming) (entry-path found)))
+                            (list (row naming (add1 depth) #f))
+                            '())
+                        (append* (for/list ([inside (in-list (entries-in (entry-path found) ignored
+                                                                         #:all-ignored? (entry-ignored? found)))])
+                                   (rows-from inside (add1 depth)))))
                 '())))
 
     (define/private (watch! folders)
@@ -207,6 +211,26 @@
          (set! selected #f)
          (refresh!)
          (on-change)]))
+    (define/public (name-new! folder #:folder? folder?)
+      (set! naming (draft folder "" folder? #f))
+      (set! opened (set-add opened folder))
+      (unless (equal? folder root)
+        (reveal! folder))
+      (refresh!)
+      (on-change))
+    (define/public (name-again! path)
+      (set! naming path)
+      (on-change))
+    (define/public (stop-naming!)
+      (define new? (draft? naming))
+      (set! naming #f)
+      (when new? (refresh!))
+      (on-change))
+    (define/public (naming-index)
+      (and naming
+           (index-where rows (λ (shown)
+                               (if (draft? naming) (eq? (row-entry shown) naming) (equal? (path-of shown) naming))))))
+
     (define/public (moved! old-path new-path)
       (when (set-member? opened old-path)
         (set! opened (set-add (set-remove opened old-path) new-path)))

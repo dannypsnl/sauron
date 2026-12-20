@@ -87,6 +87,7 @@
     (define (turn-to! chosen)
       (unless (eq? chosen shown)
         (set! shown chosen)
+        (send files stop-naming!)
         (when bar-canvas
           (place-shown!)
           (redraw! bar-canvas)))
@@ -122,7 +123,8 @@
       (cond
         [(not (or (inside? receiver this) (inside? receiver page))) (otherwise)]
         [(not (or (send event get-meta-down) (send event get-control-down))) #f]
-        [else (or (and (eq? shown 'changes) (send changes press-key! receiver event)) (otherwise))]))
+        [else (or (if (eq? shown 'files) (send files press-key! event) (send changes press-key! receiver event))
+                  (otherwise))]))
     (define/public (show-code!)
       (when page-shown?
         (set! page-shown? #f)

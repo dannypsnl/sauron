@@ -43,7 +43,8 @@
   - it selects the file of the current tab
   - compiled code and files ignored by git are dimmed
   - type to search the files of the whole project, enter or a double click opens
-  - a right click creates, renames and deletes files and folders, f2 renames too
+  - a right click creates, renames and deletes files and folders, names are typed inside the tree;
+    c+n creates a file next to the selected file or inside the selected folder, f2 renames, backspace deletes after asking
   - no longer available: `git pull` and `git push` (use the side panel), "Open terminal here" and the workspace manager
 - renaming a file updates the requires of files that were not analyzed yet, renaming a folder updates the requires
   of the files in it; open files keep their unsaved changes, and the tab of a renamed file follows it

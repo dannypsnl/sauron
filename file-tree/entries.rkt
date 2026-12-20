@@ -1,6 +1,7 @@
 #lang racket/base
 
 (provide (struct-out entry)
+         (struct-out draft)
          entries-in
          files-under)
 
@@ -10,6 +11,7 @@
          racket/string)
 
 (struct entry (path name folder? ignored?) #:transparent)
+(struct draft entry ())
 
 (define never-shown '(".git" ".hg" ".svn" ".DS_Store"))
 

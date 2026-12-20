@@ -107,7 +107,9 @@ The side panel on the left of DrRacket shows the files of the current project, @
  @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}
  @item{@litchar{up} and @litchar{down} select, @litchar{right} and @litchar{left} open and close a folder}
  @item{@litchar{enter} or a double click opens a file}
+ @item{@litchar{c+n} creates a file next to the selected file, or inside the selected folder; its name is typed in the tree}
  @item{@litchar{f2} renames the selected file or folder}
+ @item{@litchar{backspace} deletes the selected file or folder after asking, when no search is typed}
  ]
 
 A right click offers:
