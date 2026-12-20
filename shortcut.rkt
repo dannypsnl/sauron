@@ -6,8 +6,7 @@
          "collect/api.rkt"
          "references/window.rkt"
          "version-control/window.rkt"
-         "project/manager.rkt"
-         "project/files-viewer.rkt")
+         "project/window.rkt")
 
 (define-syntax-parser cmd/ctrl+
                       [(_ key fn) #'(keybinding (c+ key) fn)])
@@ -236,16 +235,7 @@
 (cmd/ctrl+ "s:k" (λ (editor event) (show-version-control 'outgoing)))
 (cmd/ctrl+ "s:p" (λ (editor event) (show-version-control 'incoming)))
 
-(cmd/ctrl+ "m"
-           (λ (editor event)
-             (define frame (receiver-frame editor))
-             (define manager
-               (new project-manager%
-                 [label "select a project"]
-                 [on-select (λ (path)
-                              (preferences:set 'current-project (path->string path))
-                              (when frame (files-viewer-change-directory! frame path)))]))
-             (send manager run)))
+(cmd/ctrl+ "m" (λ (editor event) (show-project-window (receiver-frame editor))))
 
 (cmd/ctrl+ "d"
            (when-code-editor

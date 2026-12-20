@@ -6,9 +6,9 @@
          "../drawing/frame.rkt"
          "../drawing/shortcut.rkt"
          "../drawing/split.rkt"
+         "../drawing/text-editor.rkt"
          "../theme.rkt"
          "changes-view.rkt"
-         "message-editor.rkt"
          "model.rkt"
          "panes.rkt"
          "parse-git.rkt"
@@ -38,7 +38,8 @@
 
     (define model
       (new model% [post (λ (thunk) (queue-callback thunk))] [on-change (λ () (redraw-all!))]))
-    (define message (new message-editor% [on-edit (λ () (redraw! footer-canvas))]))
+    (define message
+      (new text-editor% [placeholder "Commit message…"] [on-edit (λ () (redraw! footer-canvas))]))
     (define/public (get-model) model)
     (define/public (get-message) message)
     (define/public (get-changes-pane) changes-pane)

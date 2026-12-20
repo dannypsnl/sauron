@@ -45,10 +45,10 @@
       (when (is-iconized?)
         (iconize #f)))
 
-    (define/public (add-canvas! parent pane
+    (define/public (add-canvas! parent pane #:takes-focus? [takes-focus? #t]
                                 #:on-double-click [double-click void] #:on-right-click [right-click void])
       (define canvas
-        (make-pane-canvas parent pane (λ () painter) tips
+        (make-pane-canvas parent pane (λ () painter) tips #:takes-focus? takes-focus?
                           #:on-error (λ (e) (queue-callback (λ () (show-unavailable! (exn-message e)))))
                           #:on-double-click double-click #:on-right-click right-click))
       (set! canvases (cons canvas canvases))
@@ -110,8 +110,9 @@
     (define/override (on-subwindow-char receiver event)
       (send tips dismiss!)
       (cond
+        [(press-key! receiver event) #t]
         [(or (pressed? escape event) (pressed? close-window event)) (dismiss!) #t]
-        [else (or (press-key! receiver event) (super on-subwindow-char receiver event))]))
+        [else (super on-subwindow-char receiver event)]))
     (define/override (on-activate active?)
       (super on-activate active?)
       (unless active?

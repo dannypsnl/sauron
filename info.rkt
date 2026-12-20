@@ -7,10 +7,7 @@
                "data-lib"
                "drracket-plugin-lib"
                "drracket-tool-lib"
-               "raco-invoke"
                "try-catch-finally-lib"
-               "curly-fn-lib"
-               "raco-new"
                ("drcomplete" #:version "0.1")
                "files-viewer"
                "tex-table"

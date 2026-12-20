@@ -6,6 +6,7 @@
 
          "../project/tracker.rkt"
          "../project/files-viewer.rkt"
+         "../project/projects.rkt"
          "../log.rkt")
 
 (define-unit tool@
@@ -20,6 +21,7 @@
                               (λ (_ new-dir)
                                 (log:info "current project is ~a" new-dir)))
     (start-project-tracker!)
+    (track-recent-projects!)
     (follow-files-viewer-directory!))
   (define (phase2) (void))
 

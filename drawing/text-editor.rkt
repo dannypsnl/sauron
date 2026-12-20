@@ -1,19 +1,23 @@
 #lang racket/gui
 
-(provide message-editor%)
+(provide text-editor%)
 
 (require framework
-         "../drawing/shortcut.rkt"
-         "../overlay.rkt")
+         "../overlay.rkt"
+         "shortcut.rkt")
 
-(define placeholder "Commit message…")
 (define select-all-key (shortcut #\a #:command? #t))
+(define undo-key (shortcut #\z #:command? #t))
 (define redo-key (shortcut #\z #:command? #t #:shift? #t))
+(define cut-key (shortcut #\x #:command? #t))
+(define copy-key (shortcut #\c #:command? #t))
+(define paste-key (shortcut #\v #:command? #t))
 
-(define message-editor%
+(define text-editor%
   (class (text:foreground-color-mixin text:keymap%)
-    (init-field on-edit)
-    (inherit last-position auto-wrap set-max-undo-history get-style-list select-all redo)
+    (init-field placeholder on-edit)
+    (inherit last-position auto-wrap set-max-undo-history get-style-list default-style-name
+             select-all undo redo cut copy paste)
     (super-new)
     (auto-wrap #t)
     (set-max-undo-history 'forever)
@@ -21,7 +25,11 @@
     (define/override (on-char event)
       (cond
         [(pressed? select-all-key event) (select-all)]
+        [(pressed? undo-key event) (undo)]
         [(pressed? redo-key event) (redo)]
+        [(pressed? cut-key event) (cut)]
+        [(pressed? copy-key event) (copy)]
+        [(pressed? paste-key event) (paste)]
         [(plain-character? event) (on-default-char event)]
         [else (super on-char event)]))
 
@@ -40,10 +48,13 @@
     (define/override (on-paint before? dc left top right bottom dx dy draw-caret)
       (super on-paint before? dc left top right bottom dx dy draw-caret)
       (when (and before? (zero? (last-position)))
-        (define-values (font color) (values (send dc get-font) (send dc get-text-foreground)))
-        (send dc set-font (send (send (get-style-list) find-named-style "Standard") get-font))
+        (define-values (font color mode)
+          (values (send dc get-font) (send dc get-text-foreground) (send dc get-text-mode)))
+        (send dc set-text-mode 'transparent)
+        (send dc set-font (send (send (get-style-list) find-named-style (default-style-name)) get-font))
         (send dc set-text-foreground (mix (background-color) (text-color) 0.4))
         (send dc draw-text placeholder dx dy #t)
+        (send dc set-text-mode mode)
         (send dc set-font font)
         (send dc set-text-foreground color)))))
 
@@ -52,7 +63,7 @@
            "../test-screen.rkt")
 
   (define (open-editor #:on-edit [on-edit void])
-    (define editor (new message-editor% [on-edit on-edit]))
+    (define editor (new text-editor% [placeholder "Commit message…"] [on-edit on-edit]))
     (send editor set-admin (new test-screen%))
     editor)
   (define (type! editor text)
@@ -78,7 +89,7 @@
     (press! #\z)
     (check-equal? (send editor get-text) "")
     (press! #\z #:shift? #t)
-    (press! #\j)
+    (press! #\5)
     (check-equal? (send editor get-text) "one")
     (press! #\a)
     (check-equal? (list (send editor get-start-position) (send editor get-end-position)) '(0 3))))

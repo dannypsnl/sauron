@@ -91,7 +91,7 @@
   (append (if folder-fits? (list (words x middle shown-folder font 'dim)) '())
           (list (words (if folder-fits? (+ x folder-width) x) middle shown-name font 'text))))
 
-(define (wrapped-words type text x top room font color)
+(define (wrapped-words type text x top room font color #:align [align 'center])
   (define (fits? line) (<= ((type-measure type) font line) room))
   (define lines
     (for/fold ([lines '()] #:result (reverse lines)) ([word (in-list (string-split text))])
@@ -102,7 +102,7 @@
   (define line-height ((type-line-height type) font))
   (for/list ([line (in-list lines)] [index (in-naturals)])
     (define shown (shorten type font line room 'end))
-    (words (+ x (/ (- room ((type-measure type) font shown)) 2))
+    (words (if (eq? align 'left) x (+ x (/ (- room ((type-measure type) font shown)) 2)))
            (+ top (* (+ index 1/2) line-height))
            shown font color)))
 
@@ -113,8 +113,10 @@
     (match look
       ['primary (values (if (equal? hovered value) 'accent-hovered 'accent) 'on-accent)]
       ['disabled (values 'disabled 'faint)]
-      ['plain (values (if (equal? hovered value) 'hovered 'background) 'dim)]))
-  (append (list (fill left top width button-height 5 background)
+      [(or 'plain 'outlined) (values (if (equal? hovered value) 'hovered 'background) 'dim)]))
+  (define edge (if (eq? look 'outlined) 1 0))
+  (append (if (zero? edge) '() (list (fill left top width button-height 5 'border)))
+          (list (fill (+ left edge) (+ top edge) (- width (* 2 edge)) (- button-height (* 2 edge)) (- 5 edge) background)
                 (words (+ left margin) middle label 'ui color)
                 (tipped left top width button-height shown-tip))
           (if (eq? look 'disabled) '() (list (target left top width button-height value)))))
