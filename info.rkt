@@ -5,6 +5,7 @@
                "gui-lib"
                "net-lib"
                "data-lib"
+               "drracket"
                "drracket-plugin-lib"
                "drracket-tool-lib"
                "try-catch-finally-lib"
@@ -30,9 +31,10 @@
     ("tool/repl.rkt")
     ("tool/completion.rkt")
     ("tool/symbol.rkt")
-    ("tool/rename.rkt")))
-(define drracket-tool-names '("sauron:keyword" "sauron:unit" "sauron:editor" "sauron:repl" "sauron:completion" "sauron:symbol" "sauron:rename"))
-(define drracket-tool-icons '(#f #f #f #f #f #f #f))
+    ("tool/rename.rkt")
+    ("tool/debugger.rkt")))
+(define drracket-tool-names '("sauron:keyword" "sauron:unit" "sauron:editor" "sauron:repl" "sauron:completion" "sauron:symbol" "sauron:rename" "sauron:debugger"))
+(define drracket-tool-icons '(#f #f #f #f #f #f #f #f))
 
 ;;; Alabaster color schemes, following https://tonsky.me/blog/syntax-highlighting/
 ;;; - highlight only a few things: strings (green), constants (purple), comments (yellow)
