@@ -26,6 +26,7 @@
       [(#\return) (if mac? "↩" "Enter")]
       [(#\space) "Space"]
       [(escape) (if mac? "⎋" "Esc")]
+      [(#\backspace) (if mac? "⌫" "Backspace")]
       [else (string (char-upcase (keys-key shown)))]))
   (define modifiers
     (append (if (and mac? (keys-shift? shown)) '("⇧") '())
@@ -40,4 +41,5 @@
     (define push (shortcut #\k #:command? #t #:shift? #t))
     (check-equal? (shortcut-label push #:mac? #t) "⇧⌘K")
     (check-equal? (shortcut-label push #:mac? #f) "Ctrl+Shift+K")
-    (check-equal? (shortcut-label (shortcut #\return #:command? #t) #:mac? #t) "⌘↩")))
+    (check-equal? (shortcut-label (shortcut #\return #:command? #t) #:mac? #t) "⌘↩")
+    (check-equal? (shortcut-label (shortcut #\backspace #:command? #t) #:mac? #t) "⌘⌫")))
