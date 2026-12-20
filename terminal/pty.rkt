@@ -202,7 +202,7 @@
       (call-with-terminal #:in folder #:columns 91 #:rows 17
                           '("/bin/sh" "-c" "tty >/dev/null && echo \"at:$(pwd -P) $(stty size):end\"; sleep 5")
         (λ (opened)
-          (check-equal? (read-until opened #rx"at:(.*):end")
+          (check-equal? (read-until opened #rx"at:([^:]*):end")
                         (format "~a 17 91" (real-path folder)))))
       (delete-directory folder))
 

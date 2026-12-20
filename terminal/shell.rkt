@@ -201,7 +201,7 @@
            (type! shell "ihello 中文\e")
            (wait-for shell #rx"hello 中文")
            (type! shell ":wq\r")
-           (wait-for shell #rx"\n[$]\n\n")))
+           (wait-for shell #rx"[$]\n\n")))
         (check-equal? (file->string file) "hello 中文\n")
         (delete-directory/files folder)))
 

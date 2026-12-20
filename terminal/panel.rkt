@@ -185,13 +185,13 @@
 
   (define fixed (type (λ (font text) (* 8 (string-length text))) (λ (font) 16)))
   (define left 0)
-  (define (call-with-panel use)
+  (define (call-with-panel use #:command [command '("/bin/sh" "-i")])
     (define folder (make-temporary-directory))
     (preferences:set 'current-project (path->string folder))
     (set! left 0)
     (define frame (new frame% [label ""]))
     (define panel
-      (new terminal-panel% [parent frame] [leave! (λ () (set! left (add1 left)))] [command '("/bin/sh" "-i")]))
+      (new terminal-panel% [parent frame] [leave! (λ () (set! left (add1 left)))] [command command]))
     (dynamic-wind
      void
      (λ ()
@@ -238,6 +238,14 @@
          (wait-for panel (regexp (string-append "in:" (regexp-quote name))))
          (check-equal? (send panel get-title) (string-append name " — sh")))))
 
+    (test-case "without Rex the panel shows the login shell"
+      (define server (getenv "REX_SERVER"))
+      (putenv "REX_SERVER" "unix:///no/such/rex.sock")
+      (call-with-panel #:command #f
+       (λ (panel _folder)
+         (check-equal? (send (send panel get-shell) get-name) (path->string (file-name-from-path (login-shell))))))
+      (putenv "REX_SERVER" (or server "")))
+
     (test-case "keys on other widgets are not taken"
       (call-with-panel
        (λ (panel _folder)
@@ -253,7 +261,9 @@
          (define before (send the-clipboard get-clipboard-string 0))
          (send the-clipboard set-clipboard-string "echo pas''ted\necho tw''ice" 0)
          (check-true (press! panel #\v #:command #t))
-         (wait-for panel #rx"pasted.*\n.*echo tw''ice")
+         (wait-for panel #rx"pasted")
+         (wait-for panel #rx"echo tw''ice")
+         (check-false (regexp-match? #rx"twice" (texts panel)))
          (define pane (send panel get-pane))
          (send pane press! 0 16)
          (send pane point! 400 16)
