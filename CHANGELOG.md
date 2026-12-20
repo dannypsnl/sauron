@@ -30,6 +30,7 @@
   - c+backspace removes a project from the list, its folder is kept; a project whose folder is missing is marked
   - c+o opens a folder, c+n creates a project from a template: it is cloned in the background,
     a failure shows git's reason and leaves nothing behind, the template's git history is not kept
+  - c+r renames a project in the list
 - a new file tree on the left of DrRacket, it replaces files-viewer; c+y shows and hides it
   - if files-viewer is still installed, remove it with `raco pkg remove files-viewer`, or there will be two trees
   - it always shows the current project, and follows changes made by other programs

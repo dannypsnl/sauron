@@ -96,6 +96,7 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
  @item{type to filter by name or folder}
  @item{@litchar{up} and @litchar{down} select, @litchar{enter} or a click opens}
  @item{@litchar{c+backspace} removes the selected project from the list, its folder is kept}
+ @item{@litchar{c+r} renames the selected project in the list, its folder keeps its name}
  @item{@litchar{c+o} opens a folder and adds it to the list}
  @item{@litchar{c+n} creates a project}
  ]

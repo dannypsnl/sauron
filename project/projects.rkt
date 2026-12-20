@@ -5,6 +5,7 @@
          project-title
          add-project!
          remove-project!
+         rename-project!
          track-recent-projects!)
 (require racket/list
          framework/preferences
@@ -55,6 +56,9 @@
 (define (remove-project! path)
   (remove-workspace! path)
   (preferences:set recent-key (filter workspace-index (recent-folders))))
+
+(define (rename-project! path name)
+  (rename-workspace! path name))
 
 (define (track-recent-projects!)
   (define (remember! path)

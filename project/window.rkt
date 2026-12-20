@@ -47,6 +47,7 @@
   (class drawn-frame%
     (init-field open-project
                 [choose-folder (λ (parent) (get-directory #f parent))]
+                [choose-name (λ (parent name) (get-text-from-user "Rename Project" "Name:" parent name))]
                 [receive-templates request-templates-for-window])
     (super-new [label "Projects"] [width 600] [height 420] [style '(fullscreen-aux)])
     (inherit open-drawing! add-canvas! redraw! redraw-all! dismiss! center is-shown? set-label show)
@@ -99,7 +100,9 @@
       (define (drawn page pane) (add-canvas! page pane #:takes-focus? #f))
       (define (drawn-part draw [press! void])
         (drawn form-page (new fixed-pane% [draw draw] [press! press!] [redraw (λ () (redraw-all!))])))
-      (set! list-canvas (drawn list-page list-pane))
+      (set! list-canvas
+            (add-canvas! list-page list-pane #:takes-focus? #f
+                         #:on-right-click (λ (x y) (show-menu! x y))))
       (send list-page change-children (λ (_) (list search-canvas list-canvas)))
       (define header (drawn-part form-header-view (λ () (leave-form!))))
       (define labels (drawn-part (λ (_type _width _hovered) (form-labels-view))))
@@ -131,6 +134,21 @@
       (open-project path))
     (define (open-listed! project)
       (send switcher choose! project switch-to!))
+    (define (rename! project)
+      (define name (choose-name this (project-name project)))
+      (when (and name (not (string=? (string-trim name) "")))
+        (rename-project! (project-path project) (string-trim name))))
+    (define/public (menu-for project)
+      (define menu (new popup-menu%))
+      (new menu-item% [parent menu] [label "Rename…"] [callback (λ (_item _event) (rename! project))])
+      (new menu-item% [parent menu] [label "Remove from This List"]
+           [callback (λ (_item _event) (send switcher remove! project))])
+      menu)
+    (define (show-menu! x y)
+      (define project (send list-pane project-at x y))
+      (when project
+        (send switcher select! project)
+        (send list-canvas popup-menu (menu-for project) x y)))
     (define (add-and-open! folder)
       (add-project! folder)
       (switch-to! (path->string folder)))
@@ -177,6 +195,7 @@
         [(eq? key 'up) (press (λ () (send switcher move! -1)))]
         [(eq? key 'down) (press (λ () (send switcher move! 1)))]
         [(pressed? open-key event) (press (λ () (with-selected open-listed!)))]
+        [(pressed? rename-key event) (press (λ () (with-selected rename!)))]
         [(pressed? remove-key event) (press (λ () (with-selected (λ (p) (send switcher remove! p)))))]
         [else #f]))
 
@@ -273,6 +292,7 @@
                             #:workspaces [workspaces '()]
                             #:current-project [current-project #f]
                             #:choose [choose (λ () (error "no folder should be chosen"))]
+                            #:name [choose-name (λ (_name) (error "no name should be asked"))]
                             #:templates [templates built-in-templates])
     (set! opened '())
     (call-with-test-preferences
@@ -283,6 +303,7 @@
          (new hidden-window%
               [open-project (λ (path) (set! opened (cons path opened)))]
               [choose-folder (λ (_parent) (choose))]
+              [choose-name (λ (_parent name) (choose-name name))]
               [receive-templates (λ (receive) (receive templates))]))
        (send window open!)
        (use window)
@@ -324,6 +345,23 @@
        (press! window #\backspace #:command? #t)
        (check-equal? (shown window) '("/work/app"))
        (check-equal? (send (send window get-search) get-text) "ap"))))
+
+  (test-case "cmd+r renames the selected project, an empty name changes nothing"
+    (define answer " game ")
+    (call-with-window
+     #:workspaces (list app-in-work app-in-play)
+     #:name (λ (name) (check-equal? name "app") answer)
+     (λ (window)
+       (define (names) (map project-name (get-field found (send window get-switcher))))
+       (press! window 'down)
+       (press! window #\r #:command? #t)
+       (check-equal? (names) '("app" "game"))
+       (check-equal? (project-path (get-field selected (send window get-switcher))) "/play/app")
+       (press! window 'up)
+       (for ([nothing (list "  " #f)])
+         (set! answer nothing)
+         (press! window #\r #:command? #t))
+       (check-equal? (names) '("app" "game")))))
 
   (test-case "escape and cmd+m close the window, opening it again clears the search"
     (call-with-window

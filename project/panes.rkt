@@ -6,6 +6,7 @@
 
 (require racket/class
          racket/list
+         "../drawing/layout.rkt"
          "../drawing/pane.rkt"
          "new-project.rkt"
          "projects.rkt"
@@ -39,6 +40,13 @@
                  #:found (get-field found model) #:selected (get-field selected model)
                  #:missing (get-field missing model) #:typed (get-field typed model)
                  #:hovered hovered #:scroll (round shown-scroll)))
+
+    (define/public (project-at x y)
+      (define value (and type (target-at (view) x y)))
+      (cond
+        [(project? value) value]
+        [(removal? value) (removal-project value)]
+        [else #f]))
 
     (define/override (activate! value)
       (cond
