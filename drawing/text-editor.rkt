@@ -89,7 +89,7 @@
     (press! #\z)
     (check-equal? (send editor get-text) "")
     (press! #\z #:shift? #t)
-    (press! #\j)
+    (press! #\5)
     (check-equal? (send editor get-text) "one")
     (press! #\a)
     (check-equal? (list (send editor get-start-position) (send editor get-end-position)) '(0 3))))
