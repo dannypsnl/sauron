@@ -30,7 +30,14 @@
   - c+backspace removes a project from the list, its folder is kept; a project whose folder is missing is marked
   - c+o opens a folder, c+n creates a project from a template: it is cloned in the background,
     a failure shows git's reason and leaves nothing behind, the template's git history is not kept
-  - projects are renamed in files-viewer's workspace manager
+- a new file tree on the left of DrRacket, it replaces files-viewer; c+y shows and hides it
+  - if files-viewer is still installed, remove it with `raco pkg remove files-viewer`, or there will be two trees
+  - it always shows the current project, and follows changes made by other programs
+  - type to search the files of the whole project, enter or a double click opens
+  - a right click creates, renames and deletes files and folders
+  - no longer available: `git pull` and `git push` (use c+k), "Open terminal here" and the workspace manager
+- renaming a file updates the requires of files that were not analyzed yet, renaming a folder updates the requires
+  of the files in it; open files keep their unsaved changes, and the tab of a renamed file follows it
 - starting DrRacket no longer downloads the list of project templates
 - dependency: `raco-new`, `raco-invoke` and `curly-fn-lib` are no longer needed
 - c+b on a definition opens the references window: references grouped by file, each with its line,

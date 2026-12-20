@@ -28,7 +28,7 @@
 (define (send-command command editor event)
   (send (send editor get-keymap) call-function command editor event #t))
 
-;;; the receiver of a keybinding can be any editor or window that has focus, e.g. files-viewer's
+;;; the receiver of a keybinding can be any editor or window that has focus, e.g. the file
 ;;; tree, so bindings check what they get before using it
 ; code-editor? : definitions or interactions of DrRacket
 (define (code-editor? receiver)
@@ -235,7 +235,7 @@
 (cmd/ctrl+ "s:k" (λ (editor event) (show-version-control 'outgoing)))
 (cmd/ctrl+ "s:p" (λ (editor event) (show-version-control 'incoming)))
 
-(cmd/ctrl+ "m" (λ (editor event) (show-project-window (receiver-frame editor))))
+(cmd/ctrl+ "m" (λ (editor event) (show-project-window)))
 
 (cmd/ctrl+ "d"
            (when-code-editor

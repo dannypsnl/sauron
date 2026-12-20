@@ -102,18 +102,26 @@ Write the commit message below the files, and use @litchar{c+enter} or the butto
 
 A new project needs a name, a location, and a template from @hyperlink["https://github.com/racket-templates/racket-templates"]{racket-templates}. @litchar{tab} moves between the name and the location, @litchar{up} and @litchar{down} select a template, @litchar{c+enter} or @litchar{enter} creates the project and opens it. @litchar{esc} goes back to the list, and stops a creation that is still running. Creating needs @exec{git}.
 
-The projects are the workspaces of the files viewer, use its @bold{Workspace manager} to rename them.
+@subsection{File tree}
 
-@subsection{Viewer}
-
-The file tree is provided by @hyperlink["https://docs.racket-lang.org/files-viewer/"]{files-viewer}, see its documentation for the full feature list. Sauron adds the following to its right-click menu:
+The left side of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. Changes made by other programs appear by themselves. The tree needs a GPU; when it cannot be used, the tree tells why.
 
 @itemlist[
- @item{@litchar{Rename (update requires)}: rename file/directory, those files imported it will get update}
- @item{@litchar{Set as current project}: use the selected directory as current project}
+ @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}
+ @item{@litchar{up} and @litchar{down} select, @litchar{right} and @litchar{left} open and close a folder}
+ @item{@litchar{enter} or a double click opens a file}
+ @item{a click on the name of the project switches to another one}
  ]
 
-Opening a project via @litchar{c+m} moves the viewer to it; moving the viewer into another project (a directory contains @litchar{info.rkt} or @litchar{.git}) makes it the current project.
+A right click offers:
+
+@itemlist[
+ @item{@bold{New File…} and @bold{New Folder…}, in the selected folder}
+ @item{@bold{Rename…}: the files that require the renamed file, or a file in the renamed folder, are updated. Open files keep their unsaved changes. Requires that cannot be updated, e.g. in @racket[submod], are listed}
+ @item{@bold{Delete…}, which cannot be undone}
+ @item{@bold{Set as Current Project}, for a folder}
+ @item{@bold{Show Hidden Files}: names starting with a dot, @litchar{compiled} and backup files}
+ ]
 
 @subsection{raco mod}
 

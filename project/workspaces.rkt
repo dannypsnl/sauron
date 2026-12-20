@@ -1,6 +1,5 @@
 #lang racket/base
-;;; The list of known projects, shared with files-viewer: it is files-viewer's workspaces,
-;;; stored in the preference `'files-viewer:workspaces` as a list of `(list name path-string)`.
+;;; The list of known projects, stored in the preference `'files-viewer:workspaces` as a list of `(list name path-string)`.
 (provide get-workspaces
          add-workspace!
          remove-workspace!
@@ -13,7 +12,6 @@
 (define key 'files-viewer:workspaces)
 
 (define (ensure-default!)
-  ; files-viewer sets the default in its phase1, but the manager can also run standalone
   (unless (preferences:default-set? key)
     (preferences:set-default key '() list?)))
 

@@ -7,7 +7,6 @@
          "../drawing/frame.rkt"
          "../drawing/layout.rkt"
          "../drawing/shortcut.rkt"
-         "files-viewer.rkt"
          "home.rkt"
          "new-project.rkt"
          "panes.rkt"
@@ -52,7 +51,6 @@
     (super-new [label "Projects"] [width 600] [height 420] [style '(fullscreen-aux)])
     (inherit open-drawing! add-canvas! redraw! redraw-all! dismiss! center is-shown? set-label show)
 
-    (define drracket-frame #f)
     (define list-canvas #f)
     (define form-canvas #f)
 
@@ -117,8 +115,7 @@
     (define (form-shown?) (memq form-page (send content get-children)))
     (define (show-list!) (turn-to! list-page "Projects" search-canvas))
 
-    (define/public (open-from frame)
-      (when frame (set! drracket-frame frame))
+    (define/public (open!)
       (open-drawing!)
       (unless (is-shown?)
         (send switcher start!)
@@ -127,18 +124,16 @@
       (show #t))
     (define/augment (on-close)
       (inner (void) on-close)
-      (send form cancel!)
-      (set! drracket-frame #f))
+      (send form cancel!))
 
-    (define (open! path)
-      (define frame drracket-frame)
+    (define (switch-to! path)
       (dismiss!)
-      (open-project path frame))
+      (open-project path))
     (define (open-listed! project)
-      (send switcher choose! project open!))
+      (send switcher choose! project switch-to!))
     (define (add-and-open! folder)
       (add-project! folder)
-      (open! (path->string folder)))
+      (switch-to! (path->string folder)))
     (define (open-folder!)
       (define folder (choose-folder this))
       (when folder (add-and-open! folder)))
@@ -156,6 +151,10 @@
       (define folder (and (not (send form creating?)) (choose-folder this)))
       (when folder
         (send location fill! (abbreviate-home folder))))
+
+    (define (with-selected act!)
+      (define selected (get-field selected switcher))
+      (when selected (act! selected)))
 
     (define/override (press-key! receiver event)
       (define (press action) (action) #t)
@@ -177,13 +176,8 @@
         [(eqv? key #\tab) #t]
         [(eq? key 'up) (press (λ () (send switcher move! -1)))]
         [(eq? key 'down) (press (λ () (send switcher move! 1)))]
-        [(or (pressed? open-key event) (pressed? remove-key event))
-         (define selected (get-field selected switcher))
-         (press (λ ()
-                  (when selected
-                    (if (pressed? open-key event)
-                        (open-listed! selected)
-                        (send switcher remove! selected)))))]
+        [(pressed? open-key event) (press (λ () (with-selected open-listed!)))]
+        [(pressed? remove-key event) (press (λ () (with-selected (λ (p) (send switcher remove! p)))))]
         [else #f]))
 
     (void (exit:insert-on-callback (λ () (send form cancel!))))
@@ -197,17 +191,15 @@
     (if in-use (split-path (path->complete-path in-use)) (values #f #f #f)))
   (if (path? parent) parent (find-system-path 'home-dir)))
 
-(define (open-in-drracket path frame)
-  (preferences:set 'current-project path)
-  (when frame
-    (files-viewer-change-directory! frame path)))
+(define (open-in-drracket path)
+  (preferences:set 'current-project path))
 
 (define window #f)
 (define make-window (make-parameter (λ () (new project-window% [open-project open-in-drracket]))))
-(define (show-project-window frame)
+(define (show-project-window)
   (unless window
     (set! window ((make-window))))
-  (send window open-from frame))
+  (send window open!))
 
 (module+ main
   (require "../test-preferences.rkt"
@@ -227,7 +219,7 @@
         (send files set (map path->string (directory-list path))))
       (define/override (on-subwindow-char receiver event)
         (cond
-          [(pressed? toggle-window-key event) (show-project-window #f) #t]
+          [(pressed? toggle-window-key event) (show-project-window) #t]
           [else (super on-subwindow-char receiver event)]))))
 
   (call-with-template
@@ -289,10 +281,10 @@
      (λ ()
        (define window
          (new hidden-window%
-              [open-project (λ (path frame) (set! opened (cons (list path frame) opened)))]
+              [open-project (λ (path) (set! opened (cons path opened)))]
               [choose-folder (λ (_parent) (choose))]
               [receive-templates (λ (receive) (receive templates))]))
-       (send window open-from 'drracket)
+       (send window open!)
        (use window)
        (send window close-canvases!))))
 
@@ -319,7 +311,7 @@
         #:current-project "/work/app"
         (λ (window)
           (press! window #\return)
-          (check-equal? opened (list (list path 'drracket)))
+          (check-equal? opened (list path))
           (check-false (send window is-shown?)))))))
 
   (test-case "typing filters, the arrows select and cmd+backspace removes"
@@ -342,7 +334,7 @@
          (check-equal? (shown window) '())
          (press! window key #:command? command?)
          (check-false (send window is-shown?))
-         (send window open-from 'drracket)
+         (send window open!)
          (check-equal? (send (send window get-search) get-text) "")
          (check-equal? (shown window) '("/work/app"))))))
 
@@ -357,7 +349,7 @@
           (check-true (send window is-shown?))
           (set! chosen folder)
           (press! window #\o #:command? #t)
-          (check-equal? opened (list (list (path->string folder) 'drracket)))
+          (check-equal? opened (list (path->string folder)))
           (check-equal? (map project-path (known-projects)) (list (path->string folder))))))))
 
   (define (call-with-form use #:choose [choose (λ () #f)])
@@ -386,7 +378,7 @@
        (press! window #\x #:in name)
        (check-equal? (send name get-text) "my app")
        (check-true (eventually? (λ () (pair? opened))))
-       (check-equal? opened (list (list project-folder 'drracket)))
+       (check-equal? opened (list project-folder))
        (check-equal? (map project-path (known-projects)) (list project-folder)))))
 
   (test-case "escape stops the creation and goes back to the same search"
