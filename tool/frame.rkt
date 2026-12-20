@@ -5,6 +5,8 @@
          racket/gui/base
 
          "../file-tree/panel.rkt"
+         "../navigation/controls.rkt"
+         "../navigation/history.rkt"
          "../project/projects.rkt"
          "../project/tracker.rkt"
          "../project/window.rkt"
@@ -51,6 +53,7 @@
       (define file-tree #f)
       (define editors #f)
       (super-new)
+      (add-history-buttons! (send (send this get-button-panel) get-parent))
 
       (define/private (focus-editor!)
         (send (get-definitions-canvas) focus))
@@ -66,6 +69,10 @@
                  (send definitions is-modified?)
                  (send definitions can-do-edit-operation? 'undo #t)
                  (send definitions can-do-edit-operation? 'redo #t))))
+
+      (define/override (update-save-message)
+        (super update-save-message)
+        (send file-tree follow! (send (send (get-current-tab) get-defs) get-filename)))
 
       (define/private (toggle-file-tree!)
         (define shown? (not (preferences:get shown-key)))
@@ -94,7 +101,7 @@
         (set! side-by-side (new side-by-side% [parent (super get-definitions/interactions-panel-parent)]))
         (set! file-tree
               (new file-tree-panel% [parent side-by-side]
-                [open-file (λ (path) (open-from-tree! path))]
+                [open-file (λ (path) (remembering-place (λ () (open-from-tree! path))))]
                 [switch-project! show-project-window]
                 [leave! (λ () (focus-editor!))]
                 [get-editors all-definitions]))
@@ -109,6 +116,8 @@
           [shortcut-prefix (case (system-type)
                              [(windows) '(ctl shift)]
                              [else (get-default-shortcut-prefix)])])
+
+        (add-history-items! (send this get-show-menu))
 
         (let ([edit-menu (send this get-edit-menu)])
           (for ([item (send edit-menu get-items)]

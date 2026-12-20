@@ -67,9 +67,10 @@
       (add-ref! key (list src start end)))
 
     (define/override (syncheck:add-definition-target source-obj start end id mods)
-      (log:debug "syncheck:add-definition-target ~a:~a" source-obj id)
-      (hash-set! definitions (list start end) id)
-      (interval-map-set! defs start end id))
+      (when (equal? source-obj src)
+        (log:debug "syncheck:add-definition-target ~a:~a" source-obj id)
+        (hash-set! definitions (list start end) id)
+        (interval-map-set! defs start end id)))
 
     (define/private (add-refs-to-definitions!)
       (for ([a (in-list arrows)])
@@ -161,6 +162,13 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
       (positions-of "x" content))
     (check-equal? (sort (reference-starts 'x) <) (list use-before-definition set-use last-use))
     (check-equal? (reference-starts 'y) '()))
+
+  (test-case "definitions made by a macro in its own file are left out"
+    (define content "#lang racket/base\n(require racket/unit)\n(define-unit u@ (import) (export))\n")
+    (define defs (record-defs (collect content)))
+    (define start (caar (regexp-match-positions #rx"u@" content)))
+    (check-equal? (for/list ([(range id) (in-dict defs)]) (list id range))
+                  (list (list 'u@ (cons start (+ start 2))))))
 
   (for ([line-ending '("\n" "\r\n")])
     (test-case (format "positions count the characters an editor shows, lines end with ~s" line-ending)

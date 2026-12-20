@@ -2,7 +2,6 @@
 (provide show-references
          show-not-analyzed)
 (require framework
-         "../drawing/shortcut.rkt"
          "../drawing/split.rkt"
          "group.rkt"
          "jump.rkt"
@@ -15,7 +14,6 @@
          "../theme.rkt")
 
 (define longest-label 200)
-(define toggle-window-key (shortcut #\b #:command? #t))
 
 (define content-panel%
   (class split-panel%
@@ -27,7 +25,7 @@
 (define references-window%
   (class placed-frame%
     (super-new [label "References"])
-    (inherit open-drawing! add-canvas! redraw! redraw-all! focus-on! dismiss!
+    (inherit open-drawing! add-canvas! redraw! redraw-all! focus-on!
              get-left-width set-left-width! set-label show)
 
     (define list-canvas #f)
@@ -81,7 +79,7 @@
         [(up) (press (λ () (send list-pane move! -1)))]
         [(down) (press (λ () (send list-pane move! 1)))]
         [(#\return numpad-enter) (press jump!)]
-        [else (and (pressed? toggle-window-key event) (press (λ () (dismiss!))))]))))
+        [else #f]))))
 
 (define window #f)
 (define window-class (make-parameter references-window%))
@@ -154,7 +152,7 @@
                         "(define 客廳 (area 5 4))"
                         "(printf \"客廳 ~a，陽台 ~a\\n\" 客廳 (area 3 1))")))
 
-  (define how-to "Put the cursor on area or scale where it is defined and press cmd+b")
+  (define how-to "Click area or scale where it is defined while holding cmd")
   (define editor-frame%
     (class frame:text%
       (inherit get-area-container get-editor)
@@ -164,18 +162,20 @@
       (define/override (get-editor%) racket:text%)
       (define/public (find-matching-tab _path) this)
       (define/public (get-defs) (get-editor))
-      (define/override (on-subwindow-char receiver event)
+      (define/override (on-subwindow-event receiver event)
         (define command? (if (eq? (system-type 'os) 'macosx)
                              (send event get-meta-down)
                              (send event get-control-down)))
         (cond
-          [(and command? (eqv? (send event get-key-code) #\b))
+          [(and command? (send event button-down? 'left))
+           (define-values (x y)
+             (send (get-editor) dc-location-to-editor-location (send event get-x) (send event get-y)))
            (define path (normalize-path (send (get-editor) get-filename)))
-           (define id (get-def path (send (get-editor) get-start-position)))
+           (define id (get-def path (send (get-editor) find-position x y)))
            (send hint set-label (if id how-to "This is not a definition, DrRacket would jump to it"))
            (when id (show-references path id))
            #t]
-          [else (super on-subwindow-char receiver event)]))))
+          [else (super on-subwindow-event receiver event)]))))
 
   (define frame (new editor-frame% [filename shapes]))
   (define definitions (send frame get-editor))
@@ -260,15 +260,11 @@
     (show-references defining 'x)
     (check-equal? (length (code-marks (shown))) 2))
 
-  (test-case "enter jumps and leaves the window open, escape and cmd+b close it"
+  (test-case "enter jumps and leaves the window open, escape closes it"
     (press #\return)
     (check-equal? opened (list defining))
     (check-true (send window is-shown?))
     (press 'escape)
-    (check-false (send window is-shown?))
-    (show-references defining 'x)
-    (check-true (send window is-shown?))
-    (press #\b #t)
     (check-false (send window is-shown?)))
 
   (test-case "another name refills the window"

@@ -2,7 +2,7 @@
 
 (require net/sendurl
          syntax/parse/define
-         "jump-to-def.rkt"
+         "navigation/history.rkt"
          "collect/api.rkt"
          "references/window.rkt"
          "version-control/window.rkt"
@@ -113,13 +113,13 @@
     (when shift-focus? (send (send ints get-canvas) focus))
     (send ints do-submission)))
 
-;;; c+r rename identifier
-(cmd/ctrl+ "r"
-           (when-code-editor
-             (λ (editor event)
-               (unless (and (object-method-arity-includes? editor 'rename-at-cursor 0)
-                            (send editor rename-at-cursor))
-                 (send-command "Rename Identifier" editor event)))))
+;;; f2 rename identifier
+(keybinding "f2"
+            (when-code-editor
+              (λ (editor event)
+                (unless (and (object-method-arity-includes? editor 'rename-at-cursor 0)
+                             (send editor rename-at-cursor))
+                  (send-command "Rename Identifier" editor event)))))
 ;;; c+s save file
 (cmd/ctrl+ "s"
            (λ (editor event)
@@ -151,11 +151,10 @@
                           [end (send editor line-end-position end-line)])
                      (send editor set-position start end)))
                  (send-command "cut-clipboard" editor event)))))
-;;; c+b
+;;; c+click
 ; 1. jump to definition (on a binding/reference)
 ; 2. show references of current definition (on a definition)
 (define (jump-to-definition-or-references editor event)
-  (jump-add! (send editor get-tab) (send editor get-start-position))
   (define filename (send editor get-filename))
   (define start-pos (send editor get-start-position))
   (cond
@@ -172,17 +171,14 @@
             (<= (send editor get-start-position) start-pos (send editor get-end-position))))
      (when (and filename stayed? (not (analyzed? filename)))
        (show-not-analyzed filename))]))
-(cmd/ctrl+ "b" (when-code-editor jump-to-definition-or-references))
-(cmd/ctrl+ "leftbutton" (when-code-editor jump-to-definition-or-references))
-(cmd/ctrl+ "s:b"
-           (λ (editor event)
-             (define frame (receiver-frame editor))
-             (match (and frame (jump-pop!))
-               [#f (void)]
-               [(jump-pos tab pos)
-                (send frame change-to-tab tab)
-                (define ed (send tab get-defs))
-                (send ed set-position pos)])))
+(define (jump-from-click editor event)
+  (define-values (x y) (send editor dc-location-to-editor-location (send event get-x) (send event get-y)))
+  (define on-text? (box #f))
+  (define clicked (send editor find-position x y #f on-text?))
+  (send editor set-position clicked)
+  (when (unbox on-text?)
+    (remembering-place (λ () (jump-to-definition-or-references editor event)))))
+(cmd/ctrl+ "leftbutton" (when-code-editor jump-from-click))
 
 ;;; c+s+t reopen the recently closed tab
 (cmd/ctrl+ "s:t"
@@ -251,3 +247,144 @@
 (keybinding "[" (λ (editor event) (send-command "insert-[]-pair" editor event)))
 (keybinding "{" (λ (editor event) (send-command "insert-{}-pair" editor event)))
 (keybinding "\"" (λ (editor event) (send-command "insert-\"\"-pair" editor event)))
+
+(module+ test
+  (require (only-in (submod "..") [#%keymap shortcuts])
+           rackunit
+           "test-preferences.rkt"
+           "test-screen.rkt")
+
+  (isolate-preferences!)
+
+  (define mac? (eq? (system-type 'os) 'macosx))
+  (define directory (normalize-path (make-temporary-directory)))
+  (preferences:set-default 'current-project (path->string directory) path-string?)
+  (define shapes (build-path directory "shapes.rkt"))
+  (display-lines-to-file
+   '("#lang racket/base" "(define area 1)" "(define scale 2)" "(list scale area)" "area") shapes)
+
+  (define code%
+    (class racket:text%
+      (init-field tab)
+      (inherit get-keymap get-text get-start-position set-position)
+      (super-new)
+      (field [asked-of-drracket '()] [renamable? #t] [renamed-inline? #f])
+      (define/public (get-tab) tab)
+      (define/public (rename-at-cursor)
+        (set! renamed-inline? renamable?)
+        renamable?)
+
+      (define (like-drracket! command act)
+        (send (get-keymap) add-function command
+              (λ (_editor _event)
+                (set! asked-of-drracket (append asked-of-drracket (list command)))
+                (act))))
+      (define (select-definition!)
+        (define names (regexp-match-positions* #px"[a-z]+" (get-text)))
+        (define caret (get-start-position))
+        (define name
+          (for/first ([span (in-list names)] #:when (<= (car span) caret (cdr span)))
+            (get-text (car span) (cdr span))))
+        (when name
+          (match-define (cons start end)
+            (findf (λ (span) (equal? name (get-text (car span) (cdr span)))) names))
+          (set-position start end)))
+      (like-drracket! "Jump to Definition (in Other File)" void)
+      (like-drracket! "Jump to Binding Occurrence" select-definition!)
+      (like-drracket! "Rename Identifier" void)))
+
+  (define fake-tab%
+    (class object%
+      (init-field frame)
+      (super-new)
+      (define code (new code% [tab this]))
+      (define/public (get-frame) frame)
+      (define/public (get-defs) code)))
+  (define fake-frame%
+    (class frame:text%
+      (super-new)
+      (define tab (new fake-tab% [frame this]))
+      (define/override (show on?) (void))
+      (define/public (get-current-tab) tab)
+      (define/public (get-tabs) (list tab))
+      (define/public (change-to-tab _tab) (void))))
+
+  (define (call-with-code use)
+    (define frame (new fake-frame%))
+    (define code (send (send frame get-current-tab) get-defs))
+    (send code load-file shapes)
+    (send code set-admin (new test-screen%))
+    (send code set-filename #f)
+    (send (group:get-the-frame-group) set-active-frame frame)
+    (use code)
+    (send (group:get-the-frame-group) remove-frame frame))
+
+  (define (press! code key)
+    (send shortcuts handle-key-event code (new key-event% [key-code key])))
+  (define (cmd+click! code position #:right [right 0])
+    (define-values (x y) (values (box 0) (box 0)))
+    (send code position-location position x y)
+    (send shortcuts handle-mouse-event code
+          (new mouse-event% [event-type 'left-down] [left-down #t]
+               [x (exact-round (+ (unbox x) right 2))] [y (exact-round (+ (unbox y) 4))]
+               [meta-down mac?] [control-down (not mac?)])))
+
+  (define (place-of code rx) (caar (regexp-match-positions rx (send code get-text))))
+  (define (caret code) (send code get-start-position))
+  (define (window-called label)
+    (findf (λ (window) (equal? (send window get-label) label)) (get-top-level-windows)))
+  (define (check-opens label act!)
+    (check-false (window-called label))
+    (act!)
+    (define opened (window-called label))
+    (check-not-false opened)
+    (when opened
+      (send opened dismiss!)
+      (send opened close-canvases!)))
+
+  (test-case "cmd+click jumps to the definition of the clicked name, not of the name at the caret"
+    (call-with-code
+     (λ (code)
+       (send code set-position (place-of code #rx"scale area"))
+       (cmd+click! code (place-of code #rx"area\\)"))
+       (check-equal? (caret code) (place-of code #rx"area 1")))))
+
+  (test-case "cmd+click beside the text moves the caret there and does not jump"
+    (call-with-code
+     (λ (code)
+       (define end-of-line (+ (place-of code #rx"area\n$") 4))
+       (cmd+click! code end-of-line #:right 100)
+       (check-equal? (caret code) end-of-line)
+       (check-equal? (get-field asked-of-drracket code) '()))))
+
+  (test-case "cmd+click on a definition opens its references, also when the caret is on another name"
+    (await-record shapes)
+    (call-with-code
+     (λ (code)
+       (send code set-filename shapes)
+       (send code set-position (place-of code #rx"scale 2"))
+       (check-opens "References: area" (λ () (cmd+click! code (place-of code #rx"area 1"))))
+       (check-equal? (get-field asked-of-drracket code) '()))))
+
+  (test-case "after cmd+click, going back returns to the clicked name, going forward to the definition"
+    (call-with-code
+     (λ (code)
+       (define-values (clicked definition)
+         (values (place-of code #rx"area\\)") (place-of code #rx"area 1")))
+       (cmd+click! code clicked)
+       (go-back!)
+       (check-equal? (caret code) clicked)
+       (go-forward!)
+       (check-equal? (caret code) definition))))
+
+  (test-case "f2 renames inline, and asks DrRacket only when that is not possible"
+    (call-with-code
+     (λ (code)
+       (press! code 'f2)
+       (check-true (get-field renamed-inline? code))
+       (check-equal? (get-field asked-of-drracket code) '())
+       (set-field! renamable? code #f)
+       (press! code 'f2)
+       (check-equal? (get-field asked-of-drracket code) '("Rename Identifier")))))
+
+  (delete-directory/files directory))

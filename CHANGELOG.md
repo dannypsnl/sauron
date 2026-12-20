@@ -1,6 +1,6 @@
 ### To Release
 
-- c+r renames inline: a field opens right below the identifier, every occurrence is dimmed,
+- f2 renames inline, instead of c+r: a field opens right below the identifier, every occurrence is dimmed,
   enter applies (one undo reverts all), escape or a click elsewhere cancels
   - falls back to DrRacket's dialog when check syntax has no information about the identifier
 - typing `\` opens a list of math symbols below the cursor, typing on narrows it;
@@ -30,19 +30,26 @@
   - c+backspace removes a project from the list, its folder is kept; a project whose folder is missing is marked
   - c+o opens a folder, c+n creates a project from a template: it is cloned in the background,
     a failure shows git's reason and leaves nothing behind, the template's git history is not kept
-  - c+r renames a project in the list
+  - f2 renames a project in the list
 - a new file tree on the left of DrRacket, it replaces files-viewer; c+y shows and hides it
   - if files-viewer is still installed, remove it with `raco pkg remove files-viewer`, or there will be two trees
   - it always shows the current project, and follows changes made by other programs
+  - it selects the file of the current tab
   - compiled code and files ignored by git are dimmed
   - type to search the files of the whole project, enter or a double click opens
-  - a right click creates, renames and deletes files and folders
+  - a right click creates, renames and deletes files and folders, f2 renames too
   - no longer available: `git pull` and `git push` (use c+k), "Open terminal here" and the workspace manager
 - renaming a file updates the requires of files that were not analyzed yet, renaming a folder updates the requires
   of the files in it; open files keep their unsaved changes, and the tab of a renamed file follows it
 - starting DrRacket no longer downloads the list of project templates
 - dependency: `raco-new`, `raco-invoke` and `curly-fn-lib` are no longer needed
-- c+b on a definition opens the references window: references grouped by file, each with its line,
+- jump to definition and references moved to c+click, c+b no longer does anything
+- c+s+b goes back also when the tab was closed, also after opening a file from the file tree or the references window,
+  c+s+j goes forward again; two arrows at the left of the toolbar do the same, and the View menu shows these keys
+- the current project is analyzed when DrRacket starts, instead of only after switching to another project,
+  references no longer say that files are not analyzed
+- definitions made by macros in other files are no longer taken for definitions of the file that uses them
+- c+click on a definition opens the references window: references grouped by file, each with its line,
   next to a preview; up and down preview, enter or a double click jumps and leaves the window open, escape closes it
   - the window is reused for the next name, it remembers its position, size and divider
   - references in files with unsaved changes, or changed after they were analyzed, are found where their line is now,

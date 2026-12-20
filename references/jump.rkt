@@ -3,7 +3,8 @@
          jump-to)
 (require framework
          "group.rkt"
-         "../collect/source.rkt")
+         "../collect/source.rkt"
+         "../navigation/history.rkt")
 
 (define (open-definitions path)
   (define frame (send (group:get-the-frame-group) locate-file path))
@@ -23,13 +24,15 @@
 (define (jump-to r)
   (define path (reference-path r))
   (when (current-text path)
-    (handler:edit-file path)
-    (define definitions (open-definitions path))
-    (when definitions
-      (define-values (start end _found?) (place-in r (send definitions get-text)))
-      (send definitions set-position start end)
-      (define canvas (send definitions get-canvas))
-      (when canvas (send canvas focus)))))
+    (remembering-place
+     (λ ()
+       (handler:edit-file path)
+       (define definitions (open-definitions path))
+       (when definitions
+         (define-values (start end _found?) (place-in r (send definitions get-text)))
+         (send definitions set-position start end)
+         (define canvas (send definitions get-canvas))
+         (when canvas (send canvas focus)))))))
 
 (module+ test
   (require rackunit
@@ -48,13 +51,14 @@
     (class object%
       (init path)
       (define definitions (new text%))
-      (send definitions load-file path)
+      (when path (send definitions load-file path))
       (super-new)
       (define/public (get-defs) definitions)))
   (define fake-frame%
     (class frame:text%
       (super-new)
       (define tabs '())
+      (define untitled (new fake-tab% [path #f]))
       (field [shown-file #f])
       (define/override (show on?) (void))
       (define/override (editing-this-file? path) (and (find-matching-tab path) #t))
@@ -62,6 +66,7 @@
         (set! shown-file path))
       (define/public (find-matching-tab path)
         (findf (λ (tab) (equal? path (send (send tab get-defs) get-filename))) tabs))
+      (define/public (get-current-tab) (or (find-matching-tab shown-file) untitled))
       (define/public (open path)
         (set! tabs (cons (new fake-tab% [path path]) tabs))
         (set! shown-file path))))
@@ -111,6 +116,14 @@
     (check-false (current-text path))
     (jump-to name)
     (check-not-equal? (get-field shown-file frame) path))
+
+  (test-case "going back after a jump returns to the file before"
+    (define-values (before after) (values (file "before.rkt" "(before)") (file "after.rkt" "(name)")))
+    (send frame open before)
+    (jump-to (reference-to "name" after))
+    (check-equal? (get-field shown-file frame) after)
+    (go-back!)
+    (check-equal? (get-field shown-file frame) before))
 
   (send (group:get-the-frame-group) remove-frame frame)
   (delete-directory/files directory))
