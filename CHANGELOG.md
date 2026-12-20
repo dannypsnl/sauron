@@ -24,6 +24,7 @@
   the commit or run as a command; files with quotes or non-ASCII characters in their names can be selected,
   renamed, copied and conflicted files are listed
 - git commands with a lot of output no longer freeze DrRacket
+- the project chosen with c+m is still the current project after a restart
 - c+b on a definition opens the references window: references grouped by file, each with its line,
   next to a preview; up and down preview, enter or a double click jumps and leaves the window open, escape closes it
   - the window is reused for the next name, it remembers its position, size and divider

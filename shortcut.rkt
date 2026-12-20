@@ -243,7 +243,7 @@
                (new project-manager%
                  [label "select a project"]
                  [on-select (λ (path)
-                              (preferences:set 'current-project path)
+                              (preferences:set 'current-project (path->string path))
                               (when frame (files-viewer-change-directory! frame path)))]))
              (send manager run)))
 
