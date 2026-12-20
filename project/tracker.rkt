@@ -20,22 +20,21 @@
     (set! started? #t)
     (define cache-project-dir #f)
     (define cache-project-watcher #f)
-    (preferences:add-callback
-      'current-project
-      (λ (_ proj)
-        (when (path-string? proj)
-          ; the preference can hold a string, e.g. set by the project window
-          (define new-proj-dir (simplify-path (path->complete-path proj)))
-          (unless (equal? new-proj-dir cache-project-dir)
-            ; stop project watcher if existed
-            (when cache-project-watcher
-              (kill-thread cache-project-watcher))
-            ; reset the project watcher
-            (set! cache-project-watcher (robust-watch new-proj-dir))
-            ; start creating
-            (start-tracking new-proj-dir ignore?)
-            ; reset the project directory cache
-            (set! cache-project-dir new-proj-dir)))))
+    (define (follow! proj)
+      (when (path-string? proj)
+        ; the preference can hold a string, e.g. set by the project window
+        (define new-proj-dir (simplify-path (path->complete-path proj)))
+        (unless (equal? new-proj-dir cache-project-dir)
+          (set! cache-project-dir new-proj-dir)
+          ; stop project watcher if existed
+          (when cache-project-watcher
+            (kill-thread cache-project-watcher))
+          ; reset the project watcher
+          (set! cache-project-watcher (robust-watch new-proj-dir))
+          ; start creating
+          (start-tracking new-proj-dir ignore?))))
+    (preferences:add-callback 'current-project (λ (_ proj) (follow! proj)))
+    (thread (λ () (follow! (preferences:get 'current-project))))
     ;;; listener
     (thread (λ ()
               (let loop ()
@@ -53,3 +52,26 @@
                     [else (void)]))
                 (loop))))
     (void)))
+
+(module+ test
+  (require racket/file
+           rackunit
+           "test-support.rkt")
+
+  (test-case "the project that is current at the start is analyzed, and so is the next one"
+    (call-with-folder
+     (λ (folder)
+       (define (project name)
+         (define path (build-path (normalize-path folder) name "main.rkt"))
+         (make-parent-directory* path)
+         (display-to-file "#lang racket/base" path)
+         path)
+       (define-values (first-file next-file) (values (project "first") (project "next")))
+       (call-with-test-preferences
+        #:current-project (path->string (path-only first-file))
+        (λ ()
+          (start-project-tracker!)
+          (check-true (eventually? (λ () (analyzed? first-file))))
+          (check-false (analyzed? next-file))
+          (preferences:set 'current-project (path->string (path-only next-file)))
+          (check-true (eventually? (λ () (analyzed? next-file))))))))))
