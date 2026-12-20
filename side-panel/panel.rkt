@@ -13,7 +13,7 @@
   (class (drawing-mixin vertical-panel%)
     (init-field open-file switch-project! focus-code! get-editors get-code-panel)
     (super-new)
-    (inherit open-drawing! add-canvas! redraw! close-canvases!)
+    (inherit open-drawing! add-canvas! redraw! close-canvases! get-top-level-window)
 
     (define open? #f)
     (define shown 'files)
@@ -33,7 +33,8 @@
            [on-change (λ ()
                         (send changes redraw-all!)
                         (when page (send page redraw-all!)))]
-           [on-show (λ () (show-page!))]))
+           [on-show (λ () (show-page!))]
+           [on-hide (λ () (if (in-page?) (leave!) (show-code!)))]))
     (define changes
       (new changes-panel% [parent content] [style '(deleted)] [model model]
            [open-file (λ (path) (show-code!) (open-file path))]
@@ -106,6 +107,10 @@
         (set! page-shown? #t)
         (swap! code page)
         (send page open-drawing!)))
+    (define (in-page?)
+      (and page-shown?
+           (let inside? ([window (send (get-top-level-window) get-edit-target-window)])
+             (and window (or (eq? window page) (inside? (send window get-parent)))))))
     (define/public (show-code!)
       (when page-shown?
         (set! page-shown? #f)
@@ -126,8 +131,8 @@
            "../version-control/parse-git.rkt"
            "../version-control/test-repository.rkt")
 
-  (define (call-with-side-panel files use)
-    (call-with-repository
+  (define (call-with-side-panel files use #:in [call-within call-with-repository])
+    (call-within
      (λ ()
        (for ([name files]) (display-to-file "line\n" name))
        (preferences:set-default 'files-viewer:workspaces '() list?)
@@ -220,8 +225,28 @@
           (check-equal? (right-side) '(tabs code)))
         (check-equal? (events) '("a")))))
 
+  (test-case "the commits to pull are shown in place of the code, pulling them brings the code back"
+    (call-with-side-panel '() #:in (λ (use) (call-with-clone #:behind '("b") use))
+      (λ (side-panel right-side _events)
+        (send side-panel show-changes! 'incoming)
+        (settle! side-panel)
+        (check-equal? (right-side) '(tabs page))
+        (send (send side-panel get-model) go-ahead!)
+        (settle! side-panel)
+        (check-true (file-exists? "b"))
+        (check-equal? (right-side) '(tabs code)))))
+
+  (test-case "the code stays when there is nothing to push or pull"
+    (call-with-side-panel '() #:in call-with-clone
+      (λ (side-panel right-side _events)
+        (for ([direction '(incoming outgoing)])
+          (send side-panel show-changes! direction)
+          (check-equal? (right-side) '(tabs code))
+          (settle! side-panel)
+          (check-equal? (right-side) '(tabs code))))))
+
   (test-case "the commits to push are shown in place of the code"
-    (call-with-side-panel '("a")
+    (call-with-side-panel '() #:in (λ (use) (call-with-clone #:ahead '("a") use))
       (λ (side-panel right-side _events)
         (send side-panel show-changes! 'outgoing)
         (settle! side-panel)

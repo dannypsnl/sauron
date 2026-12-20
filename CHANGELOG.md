@@ -13,6 +13,7 @@
     escape, the cross or a click on a tab brings the code back;
     a checkbox stages and unstages, a dash means partly staged
   - `↑1` and `↓1` next to the branch list the commits to push or to pull, a button goes ahead;
+    when there are none, a few words next to the branch say so and the code stays;
     a branch that was never pushed is published
   - up and down choose a file, space stages it, enter or a double click opens it, c+enter commits
   - "Discard all…" replaces "clean up", a right click discards one file; both ask first and name the files,

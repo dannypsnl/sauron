@@ -27,6 +27,7 @@
       (define repository (send model get-repository))
       (define activity (send model get-activity))
       (define failure (send model get-failure))
+      (define notice (send model get-notice))
       (define shown (and (page-shown?) (send model get-shown)))
       (changes-view type width height
                     #:branch (and repository (repository-branch repository))
@@ -34,7 +35,7 @@
                     #:staged (send model staged-in-bulk)
                     #:selected (and (eq? shown 'diff) (send model get-selected))
                     #:shown shown
-                    #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [else #f])
+                    #:status (cond [activity (cons 'working activity)] [failure (cons 'failed failure)] [notice (cons 'told notice)] [else #f])
                     #:hovered hovered
                     #:scroll (round shown-scroll)))
 

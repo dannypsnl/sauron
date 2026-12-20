@@ -18,7 +18,7 @@
 
 (define model%
   (class object%
-    (init-field post on-change [on-show void])
+    (init-field post on-change [on-show void] [on-hide void])
     (super-new)
 
     (define current #f)
@@ -27,6 +27,8 @@
     (define selected-diff #f)
     (define shown 'diff)
     (define awaited-direction #f)
+    (define fetched-for #f)
+    (define notice #f)
     (define steps-taken 0)
     (define last-failure #f)
     (define local-activity #f)
@@ -40,6 +42,7 @@
     (define/public (get-shown) shown)
     (define/public (get-activity) (or remote-activity local-activity))
     (define/public (get-failure) (and last-failure (failure-title last-failure)))
+    (define/public (get-notice) notice)
     (define/public (idle?) (zero? unfinished))
     (define/public (changes) (if current (repository-changes current) '()))
 
@@ -92,6 +95,8 @@
       (set! current answer)
       (set! selected (reselected (repository-changes answer) position))
       (read-selected!)
+      (unless remote-activity
+        (show-fetched!))
       (when awaited-direction
         (show-commits! awaited-direction)))
 
@@ -119,8 +124,13 @@
                  (λ (reason) (show! (diff (vector) reason))))]
         [else (set! selected-diff #f)]))
 
-    (define/public (select! changed)
+    (define/private (take-step!)
       (set! steps-taken (add1 steps-taken))
+      (set! fetched-for #f)
+      (set! notice #f))
+
+    (define/public (select! changed)
+      (take-step!)
       (set! shown 'diff)
       (unless (equal? changed selected)
         (set! selected changed)
@@ -137,6 +147,7 @@
     (define/private (failing-with title)
       (define steps-before steps-taken)
       (set! last-failure #f)
+      (set! notice #f)
       (when (eq? shown 'failure)
         (set! shown 'diff))
       (λ (reason)
@@ -235,21 +246,36 @@
     (define/public (show-commits! direction)
       (set! awaited-direction (if current #f direction))
       (when current
-        (set! steps-taken (add1 steps-taken))
-        (set! shown direction)
-        (on-show)
+        (take-step!)
+        (if (commits-page direction)
+            (show-commits-page! direction)
+            (set! fetched-for direction))
         (unless remote-activity
-          (talk-to-remote! "Fetching…" "Fetch failed" network-worker fetch!))
+          (talk-to-remote! "Fetching…" "Fetch failed" #f network-worker fetch!))
         (on-change)))
+
+    (define/private (show-commits-page! direction)
+      (set! shown direction)
+      (on-show))
+
+    (define/private (show-fetched!)
+      (when (and (memq shown '(outgoing incoming)) (not (commits-page shown)))
+        (set! shown 'diff)
+        (on-hide))
+      (when fetched-for
+        (if (commits-page fetched-for)
+            (show-commits-page! fetched-for)
+            (set! notice (why-nothing fetched-for)))
+        (set! fetched-for #f)))
 
     (define/public (go-ahead!)
       (when (action-enabled? (page-action (current-page)))
         (match shown
-          ['outgoing (talk-to-remote! "Pushing…" "Push failed" network-worker push!)]
-          ['incoming (talk-to-remote! "Pulling…" "Pull failed" index-worker pull!)])
+          ['outgoing (talk-to-remote! "Pushing…" "Push failed" "Pushed" network-worker push!)]
+          ['incoming (talk-to-remote! "Pulling…" "Pull failed" "Pulled" index-worker pull!)])
         (on-change)))
 
-    (define/private (talk-to-remote! activity title worker work)
+    (define/private (talk-to-remote! activity title done worker work)
       (define root (repository-root current))
       (define fail (failing-with title))
       (set! remote-activity activity)
@@ -257,36 +283,39 @@
               (λ () (work root))
               (λ (_)
                 (set! remote-activity #f)
+                (when done (set! notice done))
                 (refresh!))
               (λ (reason)
                 (set! remote-activity #f)
+                (set! fetched-for #f)
                 (fail reason)
                 (refresh!))))
 
     (define/private (commits-page direction)
       (match-define (branch name detached? remote? destination upstream outgoing incoming)
         (repository-branch current))
-      (define (listing title verb commits)
-        (page direction title #f
-              (and (or verb (pair? commits))
-                   (action (or verb (format "~a ~a" (if (eq? direction 'outgoing) "Push" "Pull")
-                                            (counted (length commits) "commit")))
-                           (not remote-activity)))
-              (list->vector commits)
-              (and (null? commits)
-                   (cond
-                     [remote-activity remote-activity]
-                     [verb "Publishing adds the branch to the remote, it has no new commits"]
-                     [(eq? direction 'outgoing) "There is nothing to push"]
-                     [else "There is nothing to pull"]))))
-      (define (explained title note) (page direction title #f #f (vector) note))
+      (define (listing title label commits note)
+        (page direction title #f (action label (not remote-activity)) (list->vector commits) note))
+      (define (some title verb commits)
+        (and (pair? commits)
+             (listing title (format "~a ~a" verb (counted (length commits) "commit")) commits #f)))
       (match direction
-        [_ #:when (not remote?) (explained name "This repository has no remote")]
-        [_ #:when detached? (explained name "No branch is checked out")]
-        ['outgoing #:when destination (listing (string-append "Push to " destination) #f outgoing)]
-        ['outgoing (listing (string-append "Publish " name) "Publish branch" outgoing)]
-        ['incoming #:when upstream (listing (string-append "Pull from " upstream) #f incoming)]
-        ['incoming (explained name "This branch does not follow a remote branch")]))
+        [_ #:when (or detached? (not remote?)) #f]
+        ['outgoing #:when destination (some (string-append "Push to " destination) "Push" outgoing)]
+        ['outgoing
+         (listing (string-append "Publish " name) "Publish branch" outgoing
+                  (and (null? outgoing)
+                       (or remote-activity "Publishing adds the branch to the remote, it has no new commits")))]
+        ['incoming (some (format "Pull from ~a" upstream) "Pull" incoming)]))
+
+    (define/private (why-nothing direction)
+      (define branch (repository-branch current))
+      (cond
+        [(not (branch-remote? branch)) "No remote"]
+        [(branch-detached? branch) "No branch"]
+        [(eq? direction 'outgoing) "All pushed"]
+        [(branch-upstream branch) "Up to date"]
+        [else "No upstream"]))
 
     (define/public (current-page)
       (match* (shown selected-diff)
@@ -498,15 +527,15 @@
         (check-equal? (send model get-activity) "Pushing…")
         (settle! model)
         (check-equal? (remote-subjects "main") '("add b" "add a" "add first"))
-        (check-false (offered model))
-        (check-equal? (page-note (send model current-page)) "There is nothing to push"))))
+        (check-equal? (send model get-shown) 'diff)
+        (check-equal? (send model get-notice) "Pushed"))))
 
   (test-case "pull fetches first, and changes files only when told to go ahead"
     (call-with-clone #:behind '("c")
       (λ ()
         (define model (open-model))
         (send model show-commits! 'incoming)
-        (check-false (offered model))
+        (check-equal? (send model get-shown) 'diff)
         (settle! model)
         (check-equal? (list (title model) (texts model)) '("Pull from origin/main" ("add c")))
         (check-equal? (offered model) (action "Pull 1 commit" #t))
@@ -514,7 +543,50 @@
         (send model go-ahead!)
         (settle! model)
         (check-equal? (local-subjects) '("add c" "add first"))
-        (check-equal? (page-note (send model current-page)) "There is nothing to pull"))))
+        (check-equal? (send model get-shown) 'diff)
+        (check-equal? (send model get-notice) "Pulled"))))
+
+  (define (check-nothing direction notice)
+    (define model (open-model))
+    (send model show-commits! direction)
+    (check-equal? (send model get-shown) 'diff)
+    (check-equal? (send model get-activity) "Fetching…")
+    (settle! model)
+    (check-equal? (send model get-shown) 'diff)
+    (check-false (send model get-failure))
+    (check-equal? (send model get-notice) notice)
+    model)
+
+  (test-case "when there is nothing to push or pull, a few words say so and no page is opened"
+    (call-with-clone
+      (λ ()
+        (check-nothing 'outgoing "All pushed")
+        (check-nothing 'incoming "Up to date")
+        (git "checkout" "-b" "topic" "--no-track")
+        (check-nothing 'incoming "No upstream")
+        (git "checkout" "--detach")
+        (check-nothing 'outgoing "No branch")
+        (git "remote" "remove" "origin")
+        (check-nothing 'incoming "No remote"))))
+
+  (test-case "the words are gone after the next step"
+    (call-with-clone
+      (λ ()
+        (display-to-file "" "new")
+        (define model (check-nothing 'incoming "Up to date"))
+        (send model move! 0)
+        (check-false (send model get-notice)))))
+
+  (test-case "choosing a file while fetching keeps that file shown"
+    (call-with-clone #:behind '("c")
+      (λ ()
+        (display-to-file "" "new")
+        (define model (open-model))
+        (send model show-commits! 'incoming)
+        (send model move! 0)
+        (settle! model)
+        (check-equal? (title model) "new")
+        (check-false (send model get-notice)))))
 
   (test-case "a branch that was never pushed can be published"
     (call-with-clone
@@ -527,7 +599,8 @@
         (send model go-ahead!)
         (settle! model)
         (check-equal? (remote-subjects "topic") '("add first"))
-        (check-equal? (title model) "Push to origin/topic"))))
+        (check-equal? (send model get-shown) 'diff)
+        (check-equal? (send model get-notice) "Pushed"))))
 
   (test-case "git's reason is shown when fetch, push or pull fails"
     (define (failed-with direction)
