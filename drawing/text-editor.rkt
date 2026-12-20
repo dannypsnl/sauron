@@ -7,12 +7,17 @@
          "shortcut.rkt")
 
 (define select-all-key (shortcut #\a #:command? #t))
+(define undo-key (shortcut #\z #:command? #t))
 (define redo-key (shortcut #\z #:command? #t #:shift? #t))
+(define cut-key (shortcut #\x #:command? #t))
+(define copy-key (shortcut #\c #:command? #t))
+(define paste-key (shortcut #\v #:command? #t))
 
 (define text-editor%
   (class (text:foreground-color-mixin text:keymap%)
     (init-field placeholder on-edit)
-    (inherit last-position auto-wrap set-max-undo-history get-style-list default-style-name select-all redo)
+    (inherit last-position auto-wrap set-max-undo-history get-style-list default-style-name
+             select-all undo redo cut copy paste)
     (super-new)
     (auto-wrap #t)
     (set-max-undo-history 'forever)
@@ -20,7 +25,11 @@
     (define/override (on-char event)
       (cond
         [(pressed? select-all-key event) (select-all)]
+        [(pressed? undo-key event) (undo)]
         [(pressed? redo-key event) (redo)]
+        [(pressed? cut-key event) (cut)]
+        [(pressed? copy-key event) (copy)]
+        [(pressed? paste-key event) (paste)]
         [(plain-character? event) (on-default-char event)]
         [else (super on-char event)]))
 
