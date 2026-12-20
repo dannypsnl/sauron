@@ -3,7 +3,10 @@
 (provide current-file
          remembering-place
          go-back!
-         go-forward!)
+         go-forward!
+         can-go-back?
+         can-go-forward?
+         watch-history!)
 
 (require framework)
 
@@ -11,18 +14,32 @@
 
 (define behind '())
 (define ahead '())
+(define watchers (make-weak-hasheq))
+
+(define (can-go-back?) (pair? behind))
+(define (can-go-forward?) (pair? ahead))
+(define (watch-history! watcher) (hash-set! watchers watcher #t))
+(define (remember! new-behind new-ahead)
+  (set!-values (behind ahead) (values new-behind new-ahead))
+  (for ([watcher (in-list (hash-keys watchers))])
+    (send watcher history-changed!)))
 
 (define (remembering-place act)
   (define from (current-place))
   (act)
-  (unless (or (not from) (equal? from (current-place)))
-    (set! behind (cons from behind))
-    (set! ahead '())))
+  (unless (or (not from) (equal? from (current-place)) (replaced-by-file? from))
+    (remember! (if (and (pair? behind) (equal? from (first behind))) behind (cons from behind)) '())))
+
+(define (replaced-by-file? from)
+  (define target (place-target from))
+  (and (not (path? target)) (send target get-filename) #t))
 
 (define (go-back!)
-  (set!-values (behind ahead) (travel behind ahead)))
+  (define-values (new-behind new-ahead) (travel behind ahead))
+  (remember! new-behind new-ahead))
 (define (go-forward!)
-  (set!-values (ahead behind) (travel ahead behind)))
+  (define-values (new-ahead new-behind) (travel ahead behind))
+  (remember! new-behind new-ahead))
 
 (define (travel places others)
   (define here (current-place))
@@ -163,6 +180,25 @@
     (jump! b 9)
     (go-forward!)
     (check-equal? (here) (list b 9)))
+
+  (test-case "leaving the same place twice takes one step to go back"
+    (let forget-all! ()
+      (when (can-go-back?) (go-back!) (forget-all!)))
+    (jump! a 3)
+    (jump! b 4)
+    (send frame open a)
+    (jump! b 6)
+    (go-back!)
+    (check-equal? (here) (list a 3))
+    (go-back!)
+    (check-not-equal? (here) (list a 3)))
+
+  (test-case "an untitled tab that the opened file took over is not remembered"
+    (let forget-all! ()
+      (when (can-go-back?) (go-back!) (forget-all!)))
+    (send frame open #f)
+    (remembering-place (λ () (send (definitions) load-file a)))
+    (check-false (can-go-back?)))
 
   (send (group:get-the-frame-group) remove-frame frame)
   (delete-directory/files directory))

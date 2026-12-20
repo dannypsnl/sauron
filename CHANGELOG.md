@@ -46,7 +46,7 @@
 - c+b opens a window to go to any definition or file of the project, it lists the definitions of the current file
   before anything is typed; jump to definition and references moved to c+click
 - c+s+b goes back also when the tab was closed, also after opening a file from the file tree or the references window,
-  c+s+j goes forward again
+  c+s+j goes forward again; two arrows at the left of the toolbar do the same, and the View menu shows these keys
 - the current project is analyzed when DrRacket starts, instead of only after switching to another project,
   references no longer say that files are not analyzed
 - definitions made by macros in other files are no longer taken for definitions of the file that uses them

@@ -5,6 +5,7 @@
          racket/gui/base
 
          "../file-tree/panel.rkt"
+         "../navigation/controls.rkt"
          "../navigation/history.rkt"
          "../project/projects.rkt"
          "../project/tracker.rkt"
@@ -52,6 +53,7 @@
       (define file-tree #f)
       (define editors #f)
       (super-new)
+      (add-history-buttons! (send (send this get-button-panel) get-parent))
 
       (define/private (focus-editor!)
         (send (get-definitions-canvas) focus))
@@ -114,6 +116,8 @@
           [shortcut-prefix (case (system-type)
                              [(windows) '(ctl shift)]
                              [else (get-default-shortcut-prefix)])])
+
+        (add-navigation-items! (send this get-show-menu))
 
         (let ([edit-menu (send this get-edit-menu)])
           (for ([item (send edit-menu get-items)]

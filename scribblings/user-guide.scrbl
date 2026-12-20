@@ -20,7 +20,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  ;;; jump to definition
  @item{@litchar{c+<click>} on a reference/binding jump to definition; on a definition open the @secref["references"] window}
  @item{@litchar{c+b} open the @secref["navigation"] window, to go to a definition or a file of the project}
- @item{@litchar{c+s+b} go back to the previous position, @litchar{c+s+j} go forward again}
+ @item{@litchar{c+s+b} go back to the previous position, @litchar{c+s+j} go forward again; the arrows at the left of the toolbar do the same}
  ;;; open document
  @item{@litchar{c+d} open documentation}
  ;;; edit

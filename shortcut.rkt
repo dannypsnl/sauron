@@ -3,7 +3,6 @@
 (require net/sendurl
          syntax/parse/define
          "navigation/history.rkt"
-         "navigation/window.rkt"
          "collect/api.rkt"
          "references/window.rkt"
          "version-control/window.rkt"
@@ -180,9 +179,6 @@
   (when (unbox on-text?)
     (remembering-place (λ () (jump-to-definition-or-references editor event)))))
 (cmd/ctrl+ "leftbutton" (when-code-editor jump-from-click))
-(cmd/ctrl+ "b" (λ (editor event) (show-navigation-window)))
-(cmd/ctrl+ "s:b" (λ (editor event) (go-back!)))
-(cmd/ctrl+ "s:j" (λ (editor event) (go-forward!)))
 
 ;;; c+s+t reopen the recently closed tab
 (cmd/ctrl+ "s:t"
@@ -323,10 +319,8 @@
     (use code)
     (send (group:get-the-frame-group) remove-frame frame))
 
-  (define (press! code key #:command? [command? #f] #:shift? [shift? #f])
-    (send shortcuts handle-key-event code
-          (new key-event% [key-code key] [shift-down shift?]
-               [meta-down (and command? mac?)] [control-down (and command? (not mac?))])))
+  (define (press! code key)
+    (send shortcuts handle-key-event code (new key-event% [key-code key])))
   (define (cmd+click! code position #:right [right 0])
     (define-values (x y) (values (box 0) (box 0)))
     (send code position-location position x y)
@@ -372,15 +366,15 @@
        (check-opens "References: area" (λ () (cmd+click! code (place-of code #rx"area 1"))))
        (check-equal? (get-field asked-of-drracket code) '()))))
 
-  (test-case "cmd+shift+b goes back to the clicked name, cmd+shift+j goes forward to the definition"
+  (test-case "after cmd+click, going back returns to the clicked name, going forward to the definition"
     (call-with-code
      (λ (code)
        (define-values (clicked definition)
          (values (place-of code #rx"area\\)") (place-of code #rx"area 1")))
        (cmd+click! code clicked)
-       (press! code #\b #:command? #t #:shift? #t)
+       (go-back!)
        (check-equal? (caret code) clicked)
-       (press! code #\j #:command? #t #:shift? #t)
+       (go-forward!)
        (check-equal? (caret code) definition))))
 
   (test-case "f2 renames inline, and asks DrRacket only when that is not possible"
@@ -392,10 +386,5 @@
        (set-field! renamable? code #f)
        (press! code 'f2)
        (check-equal? (get-field asked-of-drracket code) '("Rename Identifier")))))
-
-  (test-case "cmd+b opens the window to go to a definition or a file"
-    (call-with-code
-     (λ (code)
-       (check-opens "Go to Definition or File" (λ () (press! code #\b #:command? #t))))))
 
   (delete-directory/files directory))

@@ -5,6 +5,7 @@
 (require framework
          "finder.rkt"
          "history.rkt"
+         "shortcuts.rkt"
          "view.rkt"
          "../drawing/field.rkt"
          "../drawing/frame.rkt"
@@ -14,8 +15,6 @@
          "../references/jump.rkt")
 
 (define search-height 44)
-(define toggle-window-key (shortcut #\b #:command? #t))
-(define go-key (shortcut #\return))
 
 (define places-pane%
   (class pane%

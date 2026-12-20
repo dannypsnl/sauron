@@ -2,6 +2,7 @@
 
 (provide shortcut
          pressed?
+         menu-shortcut
          shortcut-label)
 
 (require racket/class
@@ -19,6 +20,11 @@
                (cond [(eq? key 'numpad-enter) #\return] [(char? key) (char-downcase key)] [else key]))
        (eq? (keys-command? expected) (if mac? (send event get-meta-down) (send event get-control-down)))
        (eq? (keys-shift? expected) (send event get-shift-down))))
+
+(define (menu-shortcut shown)
+  (values (keys-key shown)
+          (append (if (keys-shift? shown) '(shift) '())
+                  (if (keys-command? shown) (list (if mac? 'cmd 'ctl)) '()))))
 
 (define (shortcut-label shown #:mac? [mac? mac?])
   (define key
