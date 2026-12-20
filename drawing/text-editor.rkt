@@ -17,7 +17,7 @@
   (class (text:foreground-color-mixin text:keymap%)
     (init-field placeholder on-edit)
     (inherit last-position auto-wrap set-max-undo-history get-style-list default-style-name
-             select-all undo redo cut copy paste)
+             invalidate-bitmap-cache select-all undo redo cut copy paste)
     (super-new)
     (auto-wrap #t)
     (set-max-undo-history 'forever)
@@ -40,6 +40,8 @@
 
     (define/augment (after-insert start length)
       (inner (void) after-insert start length)
+      (when (= length (last-position))
+        (invalidate-bitmap-cache 0 0 'display-end 'display-end))
       (on-edit))
     (define/augment (after-delete start length)
       (inner (void) after-delete start length)
