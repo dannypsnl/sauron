@@ -70,11 +70,11 @@
                     "↑ Publish")
                 (and (branch-remote? branch) (not (branch-detached? branch))
                      (or (not (branch-destination branch)) (pair? (branch-outgoing branch))))
-                (tip "Show commits to push" outgoing-key))
+                (tip "Show commits to push" #f))
           (list 'incoming
                 (format "↓~a" (count-of (branch-incoming branch)))
                 (pair? (branch-incoming branch))
-                (tip "Show commits to pull" incoming-key))))
+                (tip "Show commits to pull" #f))))
   (define (control-width control) (+ 14 ((type-measure type) 'ui (second control))))
   (define name
     (shorten type 'bold (branch-name branch)
