@@ -17,7 +17,7 @@
 (define emulator%
   (class object%
     (init columns rows)
-    (init-field reply
+    (init-field reply [on-message void]
                 [default-colors (λ () (values '(0 0 0) '(255 255 255)))])
     (super-new)
 
@@ -163,7 +163,7 @@
         [_ (void)]))
 
     (define parser
-      (new parser% [print print] [control control] [escape escape] [csi csi] [osc osc]))))
+      (new parser% [print print] [control control] [escape escape] [csi csi] [osc osc] [apc on-message]))))
 
 (define (four-digits channel)
   (define digits (string-append (if (< channel 16) "0" "") (number->string channel 16)))

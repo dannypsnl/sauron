@@ -7,6 +7,7 @@
          "keys.rkt"
          "pane.rkt"
          "pty.rkt"
+         "rex.rkt"
          "shell.rkt"
          "../drawing/mixin.rkt"
          "../drawing/shortcut.rkt"
@@ -96,11 +97,14 @@
       (set! current-size size))
     (define (start-shell! columns rows)
       (set! folder (current-folder))
+      (define (tell-ended!)
+        (queue-callback (λ () (when (eq? shell started) (ended!)))))
       (define started
-        (new shell% [folder folder] [columns columns] [rows rows] [command (or command (list (login-shell) "-l"))]
-             [on-change redraw-soon!]
-             [on-exit (λ () (queue-callback (λ () (when (eq? shell started) (ended!)))))]
-             [default-colors current-colors]))
+        (if (and (not command) (rex-running?))
+            (new rex-shell% [folder folder] [columns columns] [rows rows]
+                 [on-change redraw-soon!] [on-exit tell-ended!] [default-colors current-colors])
+            (new shell% [folder folder] [columns columns] [rows rows] [command (or command (list (login-shell) "-l"))]
+                 [on-change redraw-soon!] [on-exit tell-ended!] [default-colors current-colors])))
       (set! shell started)
       (send pane follow!)
       (on-title-change))

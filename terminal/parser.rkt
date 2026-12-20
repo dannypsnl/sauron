@@ -10,13 +10,14 @@
 
 (define parser%
   (class object%
-    (init-field print control escape csi osc)
+    (init-field print control escape csi osc [apc void])
     (super-new)
 
     (define state 'ground)
     (define collected '())
     (define collected-length 0)
     (define undecoded #"")
+    (define string-kind #f)
 
     (define/public (feed! received [start 0] [end (bytes-length received)])
       (define input
@@ -48,14 +49,14 @@
            [(control? char) (control! char)]
            [(char<=? #\@ char #\~) (finish-csi! (take-collected!) char)]
            [else (collect! char)])]
-        [(osc string)
+        [(osc apc string)
          (cond
            [(char=? char #\u7) (finish-string!)]
-           [(char=? char #\u1B) (set! state (if (eq? state 'osc) 'osc-escape 'string-escape))]
+           [(char=? char #\u1B) (set! string-kind state) (set! state 'string-escape)]
            [(memv char '(#\u18 #\u1A)) (enter! 'ground)]
            [else (collect! char)])]
-        [(osc-escape string-escape)
-         (set! state (if (eq? state 'osc-escape) 'osc 'string))
+        [(string-escape)
+         (set! state string-kind)
          (finish-string!)
          (unless (char=? char #\\)
            (enter! 'escape)
@@ -64,7 +65,10 @@
     (define (finish-string!)
       (define kind state)
       (define text (take-collected!))
-      (when (eq? kind 'osc) (osc text)))
+      (case kind
+        [(osc) (osc text)]
+        [(apc) (apc text)]
+        [else (void)]))
 
     (define (control! char)
       (case char
@@ -82,7 +86,8 @@
          (case char
            [(#\[) (enter! 'csi)]
            [(#\]) (enter! 'osc)]
-           [(#\P #\X #\^ #\_) (enter! 'string)]
+           [(#\_) (enter! 'apc)]
+           [(#\P #\X #\^) (enter! 'string)]
            [else (enter! 'ground) (escape "" char)])]))
 
     (define (finish-csi! text final)
@@ -119,7 +124,7 @@
     (define ((note kind) . details) (set! events (cons (cons kind details) events)))
     (define parser
       (new parser% [print (note 'print)] [control (note 'control)] [escape (note 'escape)]
-           [csi (note 'csi)] [osc (note 'osc)]))
+           [csi (note 'csi)] [osc (note 'osc)] [apc (note 'apc)]))
     (for ([chunk chunks])
       (send parser feed! (if (string? chunk) (string->bytes/utf-8 chunk) chunk)))
     (reverse events))
@@ -151,7 +156,7 @@
 
   (test-case "strings for the terminal are not printed, and end with either ending"
     (check-equal? (events-of "\ePq...\e\\a\e_x\e\\b\e]0;t\e\\c")
-                  '((print #\a) (print #\b) (osc "0;t") (print #\c))))
+                  '((print #\a) (apc "x") (print #\b) (osc "0;t") (print #\c))))
 
   (test-case "a new sequence breaks off the one before"
     (check-equal? (events-of "\e[12\e[3A\e]0;half\e[2K")
