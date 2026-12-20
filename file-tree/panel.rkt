@@ -31,7 +31,9 @@
     (define content (new vertical-panel% [parent this]))
     (define search
       (new field-editor% [placeholder "Search files"]
-           [on-edit (λ () (send tree search! (send search get-line)))]))
+           [on-edit (λ ()
+                      (send tree search! (send search get-line))
+                      (send pane show-selected!))]))
     (define search-canvas
       (new field-canvas% [parent content] [editor search] [field-height search-height]
            [min-height search-height] [stretchable-height #f]))
@@ -54,6 +56,9 @@
     (define/public (open!)
       (open-drawing!)
       (send tree start!))
+    (define/public (follow! path)
+      (send tree follow! path)
+      (send pane show-selected!))
     (define/public (rest!) (send tree stop!))
     (define/public (close!)
       (rest!)
@@ -350,4 +355,22 @@
        (parameterize ([current-message-box (λ (_title message . _) (set! told message) 1)])
          (press! panel 'down 'down #\return))
        (check-equal? told "logo.png is not a text file.")
-       (check-equal? (events) '())))))
+       (check-equal? (events) '()))))
+
+  (test-case "the file of the current tab is brought into view"
+    (define names (for/list ([index 60]) (format "file-~a.rkt" (+ 100 index))))
+    (apply call-with-panel
+           (λ (panel project _events)
+             (define pane (send panel get-pane))
+             (define tree (send panel get-tree))
+             (define (in-view? name)
+               (for ([frame 40])
+                 (send pane items (send (send panel get-painter) get-type) 200 400 (* 100 frame)))
+               (for/or ([y 400])
+                 (define shown (send pane row-at 50 y))
+                 (and shown (equal? (entry-name (row-entry shown)) name))))
+             (check-false (in-view? (last names)))
+             (send panel follow! (build-path project (last names)))
+             (check-true (in-view? (last names)))
+             (check-equal? (entry-name (row-entry (send tree selected-row))) (last names)))
+           names)))

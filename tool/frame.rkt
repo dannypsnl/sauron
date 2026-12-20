@@ -68,6 +68,10 @@
                  (send definitions can-do-edit-operation? 'undo #t)
                  (send definitions can-do-edit-operation? 'redo #t))))
 
+      (define/override (update-save-message)
+        (super update-save-message)
+        (send file-tree follow! (send (send (get-current-tab) get-defs) get-filename)))
+
       (define/private (toggle-file-tree!)
         (define shown? (not (preferences:get shown-key)))
         (preferences:set shown-key shown?)

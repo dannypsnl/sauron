@@ -25,6 +25,8 @@
     (super-new)
 
     (field [root #f] [rows '()] [selected #f] [typed ""])
+    (define followed #f)
+    (define behind? #f)
     (define opened (set))
     (define ignored (set))
     (define check #f)
@@ -51,8 +53,11 @@
         (set! ignored (set))
         (set! check #f)
         (when root
-          (set! opened (set-add opened root))))
-      (refresh!)
+          (set! opened (set-add opened root)))
+        (set! behind? #t))
+      (if (and behind? (not (searching?)))
+          (select-followed!)
+          (refresh!))
       (on-change))
     (define (project-changed! _key project)
       (when running? (go-to! project)))
@@ -117,9 +122,9 @@
       (define before typed)
       (set! typed text)
       (cond
-        [(not (searching?)) (show-tree!)]
-        [files (show-found!)]
-        [else (scan!)])
+        [(searching?) (if files (show-found!) (scan!))]
+        [behind? (select-followed!)]
+        [else (show-tree!)])
       (when (and (searching?) (not (string=? before text)) (pair? rows))
         (select! (path-of (first rows)))))
     (define/private (scan!)
@@ -188,6 +193,20 @@
       (set! selected path)
       (refresh!)
       (on-change))
+    (define/public (follow! path)
+      (unless (equal? path followed)
+        (set!-values (followed behind?) (values path #t))
+        (when (and running? (not (searching?)))
+          (select-followed!))))
+    (define/private (select-followed!)
+      (set! behind? #f)
+      (define path (and root followed (path-below root followed)))
+      (cond
+        [path (reveal! path)]
+        [else
+         (set! selected #f)
+         (refresh!)
+         (on-change)]))
     (define/public (moved! old-path new-path)
       (when (set-member? opened old-path)
         (set! opened (set-add (set-remove opened old-path) new-path)))
@@ -204,6 +223,13 @@
 
 (define (folder-of path)
   (apply build-path (drop-right (explode-path path) 1)))
+
+(define (path-below root path)
+  (for/or ([resolve (in-list (list simple-form-path normalize-path))])
+    (define-values (folder steps) (values (explode-path (resolve root)) (explode-path (resolve path))))
+    (and (> (length steps) (length folder))
+         (equal? folder (take steps (length folder)))
+         (apply build-path root (drop steps (length folder))))))
 
 (define (folders-between root path)
   (define steps (drop-right (explode-path (find-relative-path (simple-form-path root) path)) 1))
@@ -339,4 +365,68 @@
        (send tree moved! (build-path project "lib" "deep") (build-path project "lib" "far"))
        (check-equal? (shown tree) '("lib" "  far" "    two.rkt"))
        (check-equal? (selected-name tree) "far"))
+     "lib/deep/two.rkt"))
+
+  (test-case "the file of the current tab is selected, its folders are opened"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (send tree follow! (build-path project "lib" "deep" "two.rkt"))
+       (check-equal? (shown tree) '("lib" "  deep" "    two.rkt" "main.rkt"))
+       (check-equal? (selected-name tree) "two.rkt")
+       (send tree follow! (build-path project "main.rkt"))
+       (check-equal? (selected-name tree) "main.rkt"))
+     "main.rkt" "lib/deep/two.rkt"))
+
+  (test-case "nothing is selected for an untitled tab or a file outside the project"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (for ([elsewhere (list #f (build-path (path-only project) "other.rkt"))])
+         (send tree follow! (build-path project "main.rkt"))
+         (check-equal? (selected-name tree) "main.rkt")
+         (send tree follow! elsewhere)
+         (check-false (selected-name tree))))
+     "main.rkt"))
+
+  (test-case "walking in the tree is not undone while the tab stays the same"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (send tree follow! (build-path project "main.rkt"))
+       (send tree move! -1)
+       (send tree follow! (build-path project "main.rkt"))
+       (check-equal? (selected-name tree) "lib"))
+     "main.rkt" "lib/one.rkt"))
+
+  (test-case "changing the tab leaves a typed search alone, clearing it selects the file of the tab"
+    (call-with-tree
+     (λ (tree project settle!)
+       (send tree search! "on")
+       (settle! (λ () (equal? (shown tree) '("lib/one.rkt" "lib/only.rkt"))))
+       (send tree follow! (build-path project "main.rkt"))
+       (check-equal? (shown tree) '("lib/one.rkt" "lib/only.rkt"))
+       (check-equal? (selected-name tree) "lib/one.rkt")
+       (send tree search! "")
+       (check-equal? (selected-name tree) "main.rkt"))
+     "main.rkt" "lib/one.rkt" "lib/only.rkt"))
+
+  (test-case "a hidden tree selects the file of the tab when it is shown again"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (send tree stop!)
+       (send tree follow! (build-path project "lib" "one.rkt"))
+       (check-equal? (shown tree) '("lib" "main.rkt"))
+       (send tree start!)
+       (check-equal? (selected-name tree) "one.rkt"))
+     "main.rkt" "lib/one.rkt"))
+
+  (test-case "switching to the project of the current tab selects its file, also through a link"
+    (call-with-tree
+     (λ (tree project _settle!)
+       (define link (build-path project "link"))
+       (make-file-or-directory-link (build-path project "lib") link)
+       (preferences:set 'current-project #f)
+       (send tree follow! (build-path project "lib" "deep" "two.rkt"))
+       (check-false (selected-name tree))
+       (preferences:set 'current-project (path->string link))
+       (check-equal? (shown tree) '("deep" "  two.rkt"))
+       (check-equal? (selected-name tree) "two.rkt"))
      "lib/deep/two.rkt")))

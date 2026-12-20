@@ -34,6 +34,7 @@
 - a new file tree on the left of DrRacket, it replaces files-viewer; c+y shows and hides it
   - if files-viewer is still installed, remove it with `raco pkg remove files-viewer`, or there will be two trees
   - it always shows the current project, and follows changes made by other programs
+  - it selects the file of the current tab
   - compiled code and files ignored by git are dimmed
   - type to search the files of the whole project, enter or a double click opens
   - a right click creates, renames and deletes files and folders, f2 renames too

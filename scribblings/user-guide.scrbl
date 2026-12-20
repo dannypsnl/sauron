@@ -118,7 +118,7 @@ A new project needs a name, a location, and a template from @hyperlink["https://
 
 @subsection{File tree}
 
-The left side of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
+The left side of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. It selects the file of the current tab. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
 
 @itemlist[
  @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}
