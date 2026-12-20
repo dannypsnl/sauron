@@ -105,13 +105,12 @@ A new project needs a name, a location, and a template from @hyperlink["https://
 
 @subsection{File tree}
 
-The left side of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. Changes made by other programs appear by themselves. The tree needs a GPU; when it cannot be used, the tree tells why.
+The left side of DrRacket shows the files of the current project, @litchar{c+y} (@litchar{c+s+y} on Windows) shows and hides it. Changes made by other programs appear by themselves. Compiled code and files ignored by git are dimmed, and left out of the search. The tree needs a GPU; when it cannot be used, the tree tells why.
 
 @itemlist[
  @item{type to search the files of the whole project by name or folder, @litchar{esc} clears the search, and goes back to the editor when there is none}
  @item{@litchar{up} and @litchar{down} select, @litchar{right} and @litchar{left} open and close a folder}
  @item{@litchar{enter} or a double click opens a file}
- @item{a click on the name of the project switches to another one}
  ]
 
 A right click offers:
@@ -121,7 +120,7 @@ A right click offers:
  @item{@bold{Rename…}: the files that require the renamed file, or a file in the renamed folder, are updated. Open files keep their unsaved changes. Requires that cannot be updated, e.g. in @racket[submod], are listed}
  @item{@bold{Delete…}, which cannot be undone}
  @item{@bold{Set as Current Project}, for a folder}
- @item{@bold{Show Hidden Files}: names starting with a dot, @litchar{compiled} and backup files}
+ @item{@bold{Switch Project…}, for the project itself, the same as @litchar{c+m}}
  ]
 
 @subsection{raco mod}

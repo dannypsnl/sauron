@@ -9,7 +9,8 @@
          "view.rkt"
          "../drawing/layout.rkt"
          "../drawing/pane.rkt"
-         "../project/projects.rkt")
+         "../drawing/shortcut.rkt"
+         "../project/shortcuts.rkt")
 
 (define tree-pane%
   (class pane%
@@ -28,7 +29,7 @@
     (define/override (view)
       (define root (get-field root model))
       (tree-view type width height
-                 #:project (and root (project-title root)) #:activity activity
+                 #:activity activity
                  #:rows (get-field rows model) #:selected (send model selected-index)
                  #:searching? (send model searching?)
                  #:message (message root)
@@ -37,11 +38,10 @@
     (define/private (message root)
       (cond
         [(pair? (get-field rows model)) #f]
-        [(not root) "Click above to open a project"]
+        [(not root) (format "Click here or press ~a to open a project" (shortcut-label toggle-window-key))]
         [(not (directory-exists? root)) "The folder of this project no longer exists"]
         [(send model scanning?) "Searching…"]
-        [(send model searching?) (format "No file matches “~a”" (string-trim (get-field typed model)))]
-        [else "This folder is empty"]))
+        [else (format "No file matches “~a”" (string-trim (get-field typed model)))]))
 
     (define/public (show-selected!)
       (define index (send model selected-index))
@@ -56,7 +56,7 @@
 
     (define/override (activate! value)
       (cond
-        [(eq? value 'project) (switch-project!)]
+        [(eq? value 'message) (unless (send model searching?) (switch-project!))]
         [(row? value)
          (define pressed-entry (row-entry value))
          (send model select! (entry-path pressed-entry))

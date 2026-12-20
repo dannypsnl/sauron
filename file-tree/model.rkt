@@ -1,7 +1,6 @@
 #lang racket/base
 
 (provide tree%
-         hidden-shown-key
          (struct-out row))
 
 (require racket/class
@@ -11,13 +10,14 @@
          racket/string
          framework/preferences
          "entries.rkt"
+         "ignored.rkt"
          "watch.rkt"
-         "../project/filter.rkt")
+         "../project/filter.rkt"
+         "../project/projects.rkt")
 
 (struct row (entry depth open?) #:transparent)
 
 (define most-files 50000)
-(define hidden-shown-key 'sauron:hidden-files-shown?)
 
 (define tree%
   (class object%
@@ -26,15 +26,14 @@
 
     (field [root #f] [rows '()] [selected #f] [typed ""])
     (define opened (set))
+    (define ignored (set))
+    (define check #f)
+    (define check-again? #f)
     (define files #f)
     (define latest-scan #f)
     (define running? #f)
     (define watched '())
     (define stop-watching! void)
-
-    (unless (preferences:default-set? hidden-shown-key)
-      (preferences:set-default hidden-shown-key #f boolean?))
-    (define (show-hidden?) (preferences:get hidden-shown-key))
 
     (define/public (start!)
       (set! running? #t)
@@ -48,34 +47,61 @@
       (unless (equal? folder root)
         (set! root folder)
         (set! selected #f)
-        (set! rows '()))
+        (set! rows '())
+        (set! ignored (set))
+        (set! check #f)
+        (when root
+          (set! opened (set-add opened root))))
       (refresh!)
       (on-change))
     (define (project-changed! _key project)
       (when running? (go-to! project)))
-    (define (hidden-changed! _key _shown?)
-      (post (λ () (when running? (refresh!)))))
     (preferences:add-callback 'current-project project-changed! #t)
-    (preferences:add-callback hidden-shown-key hidden-changed! #t)
 
     (define/public (searching?) (not (string=? (string-trim typed) "")))
     (define/public (scanning?) (and (searching?) (not files)))
 
     (define/public (refresh!)
-      (if (searching?) (scan!) (show-tree!)))
+      (cond
+        [(searching?) (scan!)]
+        [else
+         (show-tree!)
+         (check-ignored!)]))
+
+    (define/private (check-ignored!)
+      (cond
+        [check (set! check-again? #t)]
+        [root
+         (define-values (this-check folder) (values (gensym) root))
+         (set!-values (check check-again?) (values this-check #f))
+         (thread
+          (λ ()
+            (define found (ignored-paths folder))
+            (post (λ ()
+                    (when (eq? check this-check)
+                      (set! check #f)
+                      (unless (equal? found ignored)
+                        (set! ignored found)
+                        (unless (searching?)
+                          (show-tree!)))
+                      (when check-again?
+                        (check-ignored!)))))))]
+        [else (void)]))
 
     (define/private (show-tree!)
       (set!-values (files latest-scan) (values #f #f))
-      (show-rows! (if root (rows-in root 0) '()))
-      (watch! (if root
-                  (cons root (for/list ([shown (in-list rows)] #:when (row-open? shown)) (path-of shown)))
-                  '())))
-    (define/private (rows-in folder depth)
-      (append*
-       (for/list ([found (in-list (entries-in folder #:hidden? (show-hidden?)))])
-         (define open? (and (entry-folder? found) (set-member? opened (entry-path found))))
-         (cons (row found depth open?)
-               (if open? (rows-in (entry-path found) (add1 depth)) '())))))
+      (show-rows! (if (and root (directory-exists? root))
+                      (rows-from (entry root (project-title root) #t #f) 0)
+                      '()))
+      (watch! (for/list ([shown (in-list rows)] #:when (row-open? shown)) (path-of shown))))
+    (define/private (rows-from found depth)
+      (define open? (and (entry-folder? found) (set-member? opened (entry-path found))))
+      (cons (row found depth open?)
+            (if open?
+                (append* (for/list ([inside (in-list (entries-in (entry-path found) ignored
+                                                                 #:all-ignored? (entry-ignored? found)))])
+                           (rows-from inside (add1 depth))))
+                '())))
 
     (define/private (watch! folders)
       (unless (equal? folders watched)
@@ -98,11 +124,11 @@
         (select! (path-of (first rows)))))
     (define/private (scan!)
       (define scan (gensym))
-      (define-values (folder hidden?) (values root (show-hidden?)))
+      (define folder root)
       (set! latest-scan scan)
       (thread
        (λ ()
-         (define found (if folder (files-under folder #:hidden? hidden? #:most most-files) '()))
+         (define found (if folder (files-under folder (ignored-paths folder) #:most most-files) '()))
          (post (λ ()
                  (when (eq? scan latest-scan)
                    (define first-scan? (not files))
@@ -157,7 +183,7 @@
         [(positive? (row-depth shown)) (select! (folder-of selected))]))
 
     (define/public (reveal! path)
-      (for ([folder (in-list (folders-between root path))])
+      (for ([folder (in-list (cons root (folders-between root path)))])
         (set! opened (set-add opened folder)))
       (set! selected path)
       (refresh!)
@@ -190,8 +216,8 @@
            rackunit
            "../project/test-support.rkt")
 
-  (define (call-with-tree use . names)
-    (call-with-folder
+  (define (call-with-tree use #:project [existing #f] . names)
+    ((if existing (λ (use) (use existing)) call-with-folder)
      (λ (folder)
        (define project (normalize-path folder))
        (for ([name (in-list names)])
@@ -213,8 +239,8 @@
           (use tree project settle!)
           (send tree stop!))))))
   (define (shown tree)
-    (for/list ([r (get-field rows tree)])
-      (string-append (make-string (* 2 (row-depth r)) #\space) (entry-name (row-entry r)))))
+    (for/list ([r (get-field rows tree)] #:unless (and (zero? (row-depth r)) (row-open? r)))
+      (string-append (make-string (* 2 (max 0 (sub1 (row-depth r)))) #\space) (entry-name (row-entry r)))))
   (define (selected-name tree)
     (define r (send tree selected-row))
     (and r (entry-name (row-entry r))))
@@ -223,6 +249,7 @@
     (call-with-tree
      (λ (tree _project _settle!)
        (check-equal? (shown tree) '("lib" "main.rkt"))
+       (send tree move! 1)
        (send tree move! 1)
        (send tree step-in!)
        (check-equal? (shown tree) '("lib" "  deep" "  one.rkt" "main.rkt"))
@@ -279,13 +306,28 @@
        (check-equal? (shown tree) '("lib" "  one.rkt")))
      "lib/one.rkt"))
 
-  (test-case "hidden files are shown when asked for"
+  (test-case "the project itself can be closed"
     (call-with-tree
-     (λ (tree _project settle!)
-       (check-equal? (shown tree) '("main.rkt"))
-       (preferences:set hidden-shown-key #t)
-       (settle! (λ () (equal? (shown tree) '(".gitignore" "main.rkt")))))
-     ".gitignore" "main.rkt"))
+     (λ (tree project _settle!)
+       (send tree toggle! project)
+       (check-equal? (map row-depth (get-field rows tree)) '(0))
+       (send tree reveal! (build-path project "main.rkt"))
+       (check-equal? (shown tree) '("main.rkt")))
+     "main.rkt"))
+
+  (test-case "files ignored by git are marked once git has answered, also after its rules change"
+    (call-with-template
+     (λ (_folder repository)
+       (call-with-tree
+        #:project repository
+        (λ (tree project settle!)
+          (define (ignored-names)
+            (for/list ([r (get-field rows tree)] #:when (entry-ignored? (row-entry r))) (entry-name (row-entry r))))
+          (display-to-file "*.log" (build-path project ".gitignore"))
+          (display-to-file "" (build-path project "a.log"))
+          (settle! (λ () (equal? (ignored-names) '("a.log"))))
+          (delete-file (build-path project ".gitignore"))
+          (settle! (λ () (equal? (ignored-names) '()))))))))
 
   (test-case "a new file is revealed, a renamed folder stays open"
     (call-with-tree

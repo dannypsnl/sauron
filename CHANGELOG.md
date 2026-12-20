@@ -34,6 +34,7 @@
 - a new file tree on the left of DrRacket, it replaces files-viewer; c+y shows and hides it
   - if files-viewer is still installed, remove it with `raco pkg remove files-viewer`, or there will be two trees
   - it always shows the current project, and follows changes made by other programs
+  - compiled code and files ignored by git are dimmed
   - type to search the files of the whole project, enter or a double click opens
   - a right click creates, renames and deletes files and folders
   - no longer available: `git pull` and `git push` (use c+k), "Open terminal here" and the workspace manager

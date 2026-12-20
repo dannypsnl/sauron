@@ -87,18 +87,18 @@
         (new menu-item% [parent menu] [label label] [callback (λ (_item _event) (action))]))
       (add! "New File…" (λ () (create! "New File" create-file!)))
       (add! "New Folder…" (λ () (create! "New Folder" make-directory)))
-      (when chosen
+      (define project? (or (not chosen) (equal? (entry-path chosen) (get-field root tree))))
+      (unless project?
         (new separator-menu-item% [parent menu])
         (add! "Rename…" (λ () (rename! (entry-path chosen))))
-        (add! "Delete…" (λ () (delete! chosen)))
-        (when (entry-folder? chosen)
-          (new separator-menu-item% [parent menu])
-          (add! "Set as Current Project"
-                (λ () (preferences:set 'current-project (path->string (entry-path chosen)))))))
-      (new separator-menu-item% [parent menu])
-      (new checkable-menu-item% [parent menu] [label "Show Hidden Files"]
-           [checked (preferences:get hidden-shown-key)]
-           [callback (λ (item _event) (preferences:set hidden-shown-key (send item is-checked?)))])
+        (add! "Delete…" (λ () (delete! chosen))))
+      (when (or project? (entry-folder? chosen))
+        (new separator-menu-item% [parent menu]))
+      (cond
+        [project? (add! "Switch Project…" switch-project!)]
+        [(entry-folder? chosen)
+         (add! "Set as Current Project"
+               (λ () (preferences:set 'current-project (path->string (entry-path chosen)))))])
       menu)
 
     (define (tell title message)
@@ -220,7 +220,8 @@
     (for ([key (in-list keys)])
       (send panel on-subwindow-char (send (send panel get-search) get-canvas) (new key-event% [key-code key]))))
   (define (shown panel)
-    (map (λ (r) (entry-name (row-entry r))) (get-field rows (send panel get-tree))))
+    (for/list ([r (get-field rows (send panel get-tree))] #:unless (and (zero? (row-depth r)) (row-open? r)))
+      (entry-name (row-entry r))))
   (define (choose! panel label)
     (define selected (send (send panel get-tree) selected-row))
     (define item
@@ -231,7 +232,7 @@
   (test-case "the keyboard opens folders and files, escape clears the search before leaving"
     (call-with-panel
      (λ (panel _project events)
-       (press! panel 'down #\return 'down #\return)
+       (press! panel 'down 'down #\return 'down #\return)
        (check-equal? (shown panel) '("lib" "one.rkt" "main.rkt"))
        (check-equal? (events) '((open "lib/one.rkt")))
        (send (send panel get-search) fill! "main")
@@ -252,7 +253,7 @@
        (define (row-middle index)
          (for/first ([y (in-range 400)]
                      #:when (equal? (send pane row-at 50 y)
-                                    (list-ref (get-field rows (send panel get-tree)) index)))
+                                    (list-ref (get-field rows (send panel get-tree)) (add1 index))))
            (+ y 5)))
        (define time 0)
        (define (click! index #:times [times 1])
@@ -277,7 +278,7 @@
     (call-with-panel
      #:name (λ (_old) answer)
      (λ (panel project events)
-       (press! panel 'down)
+       (press! panel 'down 'down)
        (choose! panel "New File…")
        (check-equal? (shown panel) '("lib" "one.rkt" "two.rkt"))
        (check-equal? (file->string (build-path project "lib" "two.rkt")) "#lang racket\n")
@@ -296,17 +297,34 @@
     (call-with-panel
      #:name (λ (old) (string-append "new-" old))
      (λ (panel _project _events)
-       (press! panel 'down 'down)
+       (press! panel 'down 'down 'down)
        (choose! panel "Rename…")
        (check-true (eventually? (λ () (equal? (shown panel) '("a.rkt" "new-b.rkt")))))
-       (check-equal? (send (send panel get-tree) selected-index) 1)
+       (check-equal? (send (send panel get-tree) selected-index) 2)
        (check-false (get-field activity (send panel get-pane))))
      "a.rkt" "b.rkt"))
+
+  (test-case "the project itself is not renamed or deleted from its tree"
+    (call-with-panel
+     (λ (panel _project events)
+       (define (labels)
+         (define selected (send (send panel get-tree) selected-row))
+         (for/list ([item (send (send panel menu-for (and selected (row-entry selected))) get-items)]
+                    #:when (is-a? item labelled-menu-item<%>))
+           (send item get-label)))
+       (check-equal? (labels) '("New File…" "New Folder…" "Switch Project…"))
+       (press! panel 'down)
+       (check-equal? (labels) '("New File…" "New Folder…" "Switch Project…"))
+       (choose! panel "Switch Project…")
+       (check-equal? (events) '((switch)))
+       (press! panel 'down)
+       (check-equal? (labels) '("New File…" "New Folder…" "Rename…" "Delete…" "Set as Current Project")))
+     "lib/one.rkt"))
 
   (test-case "deleting asks first"
     (call-with-panel
      (λ (panel _project _events)
-       (press! panel 'down)
+       (press! panel 'down 'down)
        (define (delete! answer)
          (parameterize ([current-message-box (λ _ answer)])
            (choose! panel "Delete…")))
@@ -323,6 +341,6 @@
        (send (send panel get-tree) refresh!)
        (define told #f)
        (parameterize ([current-message-box (λ (_title message . _) (set! told message) 1)])
-         (press! panel 'down #\return))
+         (press! panel 'down 'down #\return))
        (check-equal? told "logo.png is not a text file.")
        (check-equal? (events) '())))))

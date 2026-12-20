@@ -5,6 +5,7 @@
 (require framework
          (prefix-in sk: skia)
          "../overlay.rkt"
+         "icons.rkt"
          "layout.rkt"
          "writer.rkt")
 
@@ -50,7 +51,6 @@
           'bold (choice normal-control-font "Sans" #:weight 'semi-bold)
           'letter (choice normal-control-font "Sans" #:smaller 1 #:weight 'semi-bold)
           'small (choice normal-control-font "Sans" #:smaller 2)
-          'chevron (choice normal-control-font "Sans" #:smaller -4)
           'code (choice code-font "Monospace")))
 
 (define painter%
@@ -67,6 +67,7 @@
       (sk:make-paint #:color (hash-ref colors name) #:style 'stroke #:stroke-width width #:cap 'round))
     (define outline (make-stroke 'faint 1.2))
     (define mark (make-stroke 'on-accent 1.8))
+    (define icons (new icons% [line (make-stroke 'dim 1.2)] [fill (hash-ref paints 'dim)]))
 
     (define/public (get-type)
       (type (λ (font text) (send writer measure font text))
@@ -82,6 +83,7 @@
           [(words x middle text font color)
            (send writer write! canvas font text x middle (hash-ref paints color))]
           [(checkbox x middle size staged) (paint-checkbox canvas x (- middle (/ size 2)) size staged)]
+          [(icon x middle size kind) (send icons draw! canvas kind x (- middle (/ size 2)) size)]
           [(clip x y width height inner)
            (sk:canvas-save! canvas)
            (sk:canvas-clip-rect! canvas x y width height)
@@ -106,6 +108,7 @@
 
     (define/public (close!)
       (send writer close!)
+      (send icons close!)
       (for-each sk:skia-close! (list* outline mark (hash-values paints))))))
 
 (module+ test
