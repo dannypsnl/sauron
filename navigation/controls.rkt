@@ -19,13 +19,13 @@
   (for ([to (in-list (list back forward))])
     (new way-item% [parent menu] [to to])))
 
-(define (add-history-buttons! toolbar)
+(define (add-history-buttons! row)
   (define buttons
-    (new horizontal-pane% [parent toolbar] [stretchable-width #f] [stretchable-height #f]))
-  (define tips (new tips% [parent (send toolbar get-top-level-window)]))
+    (new horizontal-pane% [parent row] [stretchable-width #f] [stretchable-height #f]))
+  (define tips (new tips% [parent (send row get-top-level-window)]))
   (for ([to (in-list (list back forward))])
     (new way-button% [parent buttons] [to to] [tips tips]))
-  (send toolbar change-children (λ (children) (cons buttons (remq buttons children)))))
+  buttons)
 
 (define way-item%
   (class menu-item%
@@ -113,10 +113,8 @@
   (define menu (new menu% [parent (send frame get-menu-bar)] [label "View"]))
   (add-history-items! menu)
   (match-define (list back-item forward-item) (send menu get-items))
-  (define toolbar (new horizontal-panel% [parent (send frame get-area-container)]))
-  (define save-button (new button% [parent toolbar] [label "Save"]))
-  (add-history-buttons! toolbar)
-  (match-define (list back-button forward-button) (send (first (send toolbar get-children)) get-children))
+  (match-define (list back-button forward-button)
+    (send (add-history-buttons! (new horizontal-panel% [parent (send frame get-area-container)])) get-children))
 
   (define (choose! item) (send item command (new control-event% [event-type 'menu])))
   (define (click! button)
@@ -167,9 +165,6 @@
     (go-forward!)
     (go-forward!)
     (check-equal? (usable) '(back)))
-
-  (test-case "the buttons are the first in the toolbar"
-    (check-eq? (last (send toolbar get-children)) save-button))
 
   (test-case "the menu shows the keys"
     (define command (if (eq? (system-type 'os) 'macosx) 'cmd 'ctl))

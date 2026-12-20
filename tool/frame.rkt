@@ -6,6 +6,7 @@
 
          "../navigation/controls.rkt"
          "../navigation/history.rkt"
+         "../navigation/tab-row.rkt"
          "../project/projects.rkt"
          "../project/tracker.rkt"
          "../project/window.rkt"
@@ -53,9 +54,9 @@
       (define side-by-side #f)
       (define side-panel #f)
       (define editors #f)
+      (define tab-row #f)
       (super-new)
       (unbind-cmd+k! (send this get-menu-bar))
-      (add-history-buttons! (send (send this get-button-panel) get-parent))
 
       (define/private (focus-editor!)
         (send (get-definitions-canvas) focus))
@@ -77,6 +78,8 @@
 
       (define/override (update-save-message)
         (super update-save-message)
+        (for ([panel (in-list (remq tab-row (send editors get-children)))])
+          (send tab-row take-tabs! panel))
         (send side-panel follow! (send (send (get-current-tab) get-defs) get-filename))
         (send side-panel refresh!))
       (define/override (on-activate active?)
@@ -120,6 +123,7 @@
                 [get-editors all-definitions]
                 [get-code-panel (λ () (send (get-definitions-canvas) get-parent))]))
         (set! editors (new vertical-panel% [parent side-by-side]))
+        (set! tab-row (new tab-row% [parent editors]))
         (place-side-panel!)
         (new menu-item% [parent (send this get-show-menu)]
           [label "Show/Hide Side Panel"]
