@@ -3,22 +3,32 @@
 (provide message-editor%)
 
 (require framework
+         "../drawing/shortcut.rkt"
          "../overlay.rkt")
 
 (define placeholder "Commit message…")
+(define select-all-key (shortcut #\a #:command? #t))
+(define redo-key (shortcut #\z #:command? #t #:shift? #t))
 
 (define message-editor%
   (class (text:foreground-color-mixin text:keymap%)
     (init-field on-edit)
-    (inherit last-position auto-wrap set-max-undo-history on-default-char get-style-list)
+    (inherit last-position auto-wrap set-max-undo-history get-style-list select-all redo)
     (super-new)
     (auto-wrap #t)
     (set-max-undo-history 'forever)
 
     (define/override (on-char event)
-      (if (plain-character? event)
-          (on-default-char event)
-          (super on-char event)))
+      (cond
+        [(pressed? select-all-key event) (select-all)]
+        [(pressed? redo-key event) (redo)]
+        [(plain-character? event) (on-default-char event)]
+        [else (super on-char event)]))
+
+    (define/override (on-default-char event)
+      (define key (send event get-key-code))
+      (unless (and (char? key) (char-graphic? key) (not (plain-character? event)))
+        (super on-default-char event)))
 
     (define/augment (after-insert start length)
       (inner (void) after-insert start length)
@@ -56,4 +66,19 @@
     (define editor (open-editor))
     (send (send editor get-keymap) chain-to-keymap user-keys #t)
     (type! editor "don't (stop) \"now\" 中文")
-    (check-equal? (send editor get-text) "don't (stop) \"now\" 中文")))
+    (check-equal? (send editor get-text) "don't (stop) \"now\" 中文"))
+
+  (test-case "cmd+a selects all, cmd+shift+z redoes, other shortcuts type nothing"
+    (define editor (open-editor))
+    (define mac? (eq? (system-type 'os) 'macosx))
+    (define (press! key #:shift? [shift? #f])
+      (send editor on-char
+            (new key-event% [key-code key] [shift-down shift?] [meta-down mac?] [control-down (not mac?)])))
+    (type! editor "one")
+    (press! #\z)
+    (check-equal? (send editor get-text) "")
+    (press! #\z #:shift? #t)
+    (press! #\j)
+    (check-equal? (send editor get-text) "one")
+    (press! #\a)
+    (check-equal? (list (send editor get-start-position) (send editor get-end-position)) '(0 3))))
