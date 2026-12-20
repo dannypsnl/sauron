@@ -9,7 +9,7 @@
 
 (require framework)
 
-(struct place (target position) #:transparent)
+(struct place (target start end) #:transparent)
 
 (define behind '())
 (define ahead '())
@@ -59,14 +59,31 @@
   (and frame
        (drracket-frame? frame)
        (let ([definitions (send (send frame get-current-tab) get-defs)])
-         (place (or (send definitions get-filename) definitions)
-                (send definitions get-start-position)))))
+         (define-values (start end) (marked-range definitions))
+         (place (or (send definitions get-filename) definitions) start end))))
+
+(define (marked-range editor)
+  (define-values (start end) (values (send editor get-start-position) (send editor get-end-position)))
+  (cond
+    [(< start end) (values start end)]
+    [else
+     (define paragraph (send editor position-paragraph start))
+     (define line-start (send editor paragraph-start-position paragraph))
+     (define line (send editor get-text line-start (send editor paragraph-end-position paragraph)))
+     (define names (regexp-match-positions* #px"[^\\s()\\[\\]{}\"'`,;]+" line))
+     (define range
+       (or (findf (λ (name) (<= (car name) (- start line-start) (cdr name))) names)
+           (match (regexp-match-positions #px"\\S(?:.*\\S)?" line)
+             [(list trimmed) trimmed]
+             [#f (cons (- start line-start) (- start line-start))])))
+     (values (+ line-start (car range)) (+ line-start (cdr range)))]))
 
 (define (visit! to)
-  (match-define (place target position) to)
+  (match-define (place target start end) to)
   (define definitions (if (path? target) (open-file target) (show-untitled target)))
   (when definitions
-    (send definitions set-position (min position (send definitions last-position)))
+    (define last-position (send definitions last-position))
+    (send definitions set-position (min start last-position) (min end last-position))
     (define canvas (send definitions get-canvas))
     (when canvas (send canvas focus)))
   (and definitions #t))
@@ -93,9 +110,10 @@
   (isolate-preferences!)
 
   (define directory (normalize-path (make-temporary-directory)))
+  (define names "0 1 2 3 4 5 6 7 8 9")
   (define (file name)
     (define path (build-path directory name))
-    (display-to-file "0123456789" path)
+    (display-to-file names path)
     path)
 
   (define fake-tab%
@@ -104,7 +122,7 @@
       (define definitions (new text%))
       (if path
           (send definitions load-file path)
-          (send definitions insert "untitled"))
+          (send definitions insert names))
       (super-new)
       (define/public (get-defs) definitions)))
   (define fake-frame%
@@ -129,16 +147,17 @@
   (handler:insert-format-handler "test" (λ (_) #t) (λ (path) (send frame open path) frame))
 
   (define (definitions) (send (send frame get-current-tab) get-defs))
-  (define (here) (list (send (definitions) get-filename) (send (definitions) get-start-position)))
-  (define (jump! path position)
+  (define (here) (list (send (definitions) get-filename) (quotient (send (definitions) get-start-position) 2)))
+  (define (selected) (send (definitions) get-text (send (definitions) get-start-position) (send (definitions) get-end-position)))
+  (define (jump! path name)
     (remembering-place
      (λ ()
        (send frame open path)
-       (send (definitions) set-position position))))
+       (send (definitions) set-position (* 2 name)))))
 
   (define-values (a b c) (values (file "a.rkt") (file "b.rkt") (file "c.rkt")))
   (send frame open #f)
-  (send (definitions) set-position 3)
+  (send (definitions) set-position 6)
   (jump! a 1)
   (jump! a 5)
   (jump! b 2)
@@ -194,6 +213,37 @@
     (send frame open #f)
     (remembering-place (λ () (send (definitions) load-file a)))
     (check-false (can-go-back?)))
+
+  (define (selected-after-returning-to code start [end start])
+    (define path (file "left.rkt"))
+    (display-to-file code path #:exists 'truncate)
+    (send frame open path)
+    (send (definitions) set-position start end)
+    (jump! b 1)
+    (go-back!)
+    (begin0
+      (selected)
+      (send frame close-tab path)
+      (delete-file path)))
+
+  (test-case "going back selects the name that was left, with the caret anywhere in it"
+    (for ([position '(6 8 13)])
+      (check-equal? (selected-after-returning-to "(+ 1 (area->x 'b))" position) "area->x")))
+
+  (test-case "going back selects what was selected when leaving"
+    (check-equal? (selected-after-returning-to "(define (area r) r)" 8 16) "(area r)"))
+
+  (test-case "going back to a place without a name selects the line, an empty line stays empty"
+    (check-equal? (selected-after-returning-to "x\n  (())  \ny" 5) "(())")
+    (check-equal? (selected-after-returning-to "x\n\ny" 2) ""))
+
+  (test-case "going forward selects as well"
+    (jump! a 3)
+    (jump! b 4)
+    (go-back!)
+    (check-equal? (selected) "3")
+    (go-forward!)
+    (check-equal? (selected) "4"))
 
   (send (group:get-the-frame-group) remove-frame frame)
   (delete-directory/files directory))

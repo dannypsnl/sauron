@@ -15,7 +15,7 @@ In sauron, all @litchar{cmd}/@litchar{ctrl} would be called @litchar{c}, @litcha
  @item{@litchar{f2} rename all bound inline, @litchar{enter} to apply and @litchar{esc} to cancel}
  ;;; jump to definition
  @item{@litchar{c+<click>} on a reference/binding jump to definition; on a definition open the @secref["references"] window}
- @item{@litchar{c+s+b} go back to the previous position, @litchar{c+s+j} go forward again; the arrows above the code, left of the tabs, do the same}
+ @item{@litchar{c+s+b} go back to the previous position, @litchar{c+s+j} go forward again; the arrows above the code, left of the tabs, do the same; the name you return to is selected}
  ;;; open document
  @item{@litchar{c+d} open documentation}
  ;;; edit

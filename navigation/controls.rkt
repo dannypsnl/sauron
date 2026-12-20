@@ -93,7 +93,7 @@
   (isolate-preferences!)
 
   (define code (new text%))
-  (send code insert (make-string 100 #\x))
+  (send code insert (string-append* (make-list 50 "x ")))
   (define tab
     (new (class object%
            (super-new)
@@ -137,13 +137,13 @@
   (test-case "the buttons and the menu go where the jumps were"
     (for ([go-back (list (λ () (click! back-button)) (λ () (choose! back-item)))]
           [go-forward (list (λ () (click! forward-button)) (λ () (choose! forward-item)))])
-      (send code set-position 5)
+      (send code set-position 6)
       (jump! 40)
       (jump! 80)
       (go-back)
       (check-equal? (caret) 40)
       (go-back)
-      (check-equal? (caret) 5)
+      (check-equal? (caret) 6)
       (go-forward)
       (go-forward)
       (check-equal? (caret) 80)
