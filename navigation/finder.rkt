@@ -168,4 +168,16 @@
        (check-equal? (sort (names finder) string<?) '("area" "point" "scale" "shapes.rkt"))
        (send finder filter! "nothing")
        (check-equal? (names finder) '())
-       (check-false (get-field selected finder))))))
+       (check-false (get-field selected finder)))))
+
+  (test-case "definitions of a file that is still being analyzed appear when that is done"
+    (call-with-finder
+     (λ (finder project _shapes settle!)
+       (define late (build-path project "late.rkt"))
+       (display-lines-to-file '("#lang racket" "(define late-name 3)") late)
+       (update late)
+       (send finder start! project late)
+       (settle! (λ () (positive? (get-field unfinished finder))))
+       (check-equal? (names finder) '())
+       (settle! (λ () (equal? (names finder) '("late-name"))))
+       (check-equal? (get-field unfinished finder) 0)))))

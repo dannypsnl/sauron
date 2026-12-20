@@ -71,6 +71,7 @@
       (new places-pane% [model model] [go-to! (λ (p) (go-to! p))] [redraw (λ () (redraw! canvas))]))
     (define/public (get-model) model)
     (define/public (get-search) search)
+    (define/public (get-pane) pane)
 
     (define/override (get-content) content)
     (define/override (add-canvases!)
@@ -112,6 +113,7 @@
 
 (module+ test
   (require rackunit
+           "../collect/api.rkt"
            "../test-preferences.rkt"
            "../project/test-support.rkt")
 
@@ -145,4 +147,63 @@
        (press! #\return)
        (check-equal? visited '("twice.txt"))
        (check-false (send window is-shown?))
+       (send window close-canvases!))))
+
+  (test-case "escape and cmd+b close the window, opening it again clears the search"
+    (call-with-folder
+     (λ (folder)
+       (define project (normalize-path folder))
+       (define window (new hidden-window%))
+       (define mac? (eq? (system-type 'os) 'macosx))
+       (for ([closing (list (new key-event% [key-code 'escape])
+                            (new key-event% [key-code #\b] [meta-down mac?] [control-down (not mac?)]))])
+         (send window open! project #f)
+         (check-true (send window is-shown?))
+         (check-equal? (send (send window get-search) get-text) "")
+         (send (send window get-search) fill! "area")
+         (send window on-subwindow-char window closing)
+         (check-false (send window is-shown?)))
+       (send window close-canvases!))))
+
+  (define fixed (type (λ (_font text) (* 7 (string-length text))) (λ (_font) 17)))
+  (define (texts items)
+    (append-map (λ (item)
+                  (cond [(clip? item) (texts (clip-items item))]
+                        [(words? item) (list (words-text item))]
+                        [else '()]))
+                items))
+  (define watched-window%
+    (class hidden-window%
+      (super-new)
+      (inherit get-pane)
+      (field [drawn '()])
+      (define/override (redraw! canvas)
+        (super redraw! canvas)
+        (set! drawn (texts (send (get-pane) items fixed 640 396 0))))))
+
+  (test-case "every change of the typed text draws the places that match it"
+    (call-with-folder
+     (λ (folder)
+       (define project (normalize-path folder))
+       (define (put name . lines)
+         (define path (build-path project name))
+         (display-lines-to-file lines path)
+         path)
+       (define shapes (put "shapes.rkt" "#lang racket/base" "(define area 1)" "(define scale 2)"))
+       (define garden (put "garden.rkt" "#lang racket/base" "(define pond 3)"))
+       (for-each await-record (list shapes garden))
+       (define window (new watched-window%))
+       (define (draws? . expected)
+         (eventually? (λ () (equal? (get-field drawn window) expected))))
+       (define (type! text) (send (send window get-search) fill! text))
+       (send window open! project shapes)
+       (check-true (draws? "λ" "area" "shapes.rkt" "λ" "scale" "shapes.rkt" "2 found"))
+       (type! "pond")
+       (check-true (draws? "λ" "pond" "garden.rkt" "1 found"))
+       (type! "shapes.")
+       (check-true (draws? "shapes.rkt" "shapes.rkt" "λ" "area" "shapes.rkt" "λ" "scale" "shapes.rkt" "3 found"))
+       (type! "lawn")
+       (check-true (draws? "Nothing matches “lawn”" "0 found"))
+       (type! "")
+       (check-true (draws? "λ" "area" "shapes.rkt" "λ" "scale" "shapes.rkt" "2 found"))
        (send window close-canvases!)))))

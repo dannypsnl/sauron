@@ -57,13 +57,14 @@
     (class object%
       (init path)
       (define definitions (new text%))
-      (send definitions load-file path)
+      (when path (send definitions load-file path))
       (super-new)
       (define/public (get-defs) definitions)))
   (define fake-frame%
     (class frame:text%
       (super-new)
       (define tabs '())
+      (define untitled (new fake-tab% [path #f]))
       (field [shown-file #f])
       (define/override (show on?) (void))
       (define/override (editing-this-file? path) (and (find-matching-tab path) #t))
@@ -71,6 +72,7 @@
         (set! shown-file path))
       (define/public (find-matching-tab path)
         (findf (λ (tab) (equal? path (send (send tab get-defs) get-filename))) tabs))
+      (define/public (get-current-tab) (or (find-matching-tab shown-file) untitled))
       (define/public (open path)
         (set! tabs (cons (new fake-tab% [path path]) tabs))
         (set! shown-file path))))
@@ -120,6 +122,17 @@
     (check-false (current-text path))
     (jump-to name)
     (check-not-equal? (get-field shown-file frame) path))
+
+  (test-case "going to a file that is open keeps its caret, going back returns to the file before"
+    (define-values (before after) (values (file "before.rkt" "(before)") (file "after.rkt" "(after)")))
+    (send frame open after)
+    (send (definitions-of after) set-position 3)
+    (send frame open before)
+    (jump-to-span after #f #f)
+    (check-equal? (get-field shown-file frame) after)
+    (check-equal? (send (definitions-of after) get-start-position) 3)
+    (go-back!)
+    (check-equal? (get-field shown-file frame) before))
 
   (send (group:get-the-frame-group) remove-frame frame)
   (delete-directory/files directory))
