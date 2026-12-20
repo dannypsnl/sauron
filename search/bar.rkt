@@ -94,6 +94,7 @@
         [(next) (send search step! 'forward)]
         [(previous) (send search step! 'backward)]
         [(replace) (show-replace! (not replace?))]
+        [(selection) (send search toggle-range!)]
         [(replace-next) (send search replace! (send template get-text))]
         [(replace-all) (send search replace-all! (send template get-text))]
         [(other-field) (when replace? (if (send template-canvas has-focus?) (focus-field!) (focus-replacement!)))]
@@ -114,7 +115,8 @@
         (cons leave-key 'close)
         (cons case-key 'case)
         (cons words-key 'words)
-        (cons regexp-key 'regexp)))
+        (cons regexp-key 'regexp)
+        (cons selection-key 'selection)))
 
 (define replacing-keys
   (list (cons enter-key 'replace-next)
@@ -129,6 +131,7 @@
     (define/override (view)
       (define asked (send search get-query))
       (search-view type width height #:replace? (replace?)
+                   #:selection (cond [(send search get-range) 'on] [(send search can-limit?) 'off] [else 'none])
                    #:case? (query-case? asked) #:words? (query-words? asked) #:regexp? (query-regexp? asked)
                    #:trouble (send search get-trouble) #:asked? (non-empty-string? (query-text asked))
                    #:index (send search get-index) #:count (vector-length (send search get-matches))

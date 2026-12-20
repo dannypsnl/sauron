@@ -312,6 +312,22 @@
         (choose! frame "Replace All")
         (check-equal? (send code get-text) " two "))))
 
+  (test-case "selected lines can be searched, the search goes through the whole code again when the bar is closed"
+    (call-with-frame "one\none two\none"
+      (λ (frame code bar _row)
+        (send code set-position 4 11)
+        (choose! frame "Find")
+        (type! bar "one")
+        (check-equal? (marked code bar) '("one" "one" "one"))
+        (send bar act! 'selection)
+        (settle! bar)
+        (check-equal? (marked code bar) '("one"))
+        (check-equal? (send code get-start-position) 4)
+        (press! bar 'escape)
+        (choose! frame "Find Next")
+        (settle! bar)
+        (check-equal? (marked code bar) '("one" "one" "one")))))
+
   (test-case "the key in the tip of the replace button is the key in the menu"
     (call-with-frame ""
       (λ (frame _code _bar _row)

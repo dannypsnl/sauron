@@ -19,10 +19,10 @@
 (define toggle-step (+ button-size gap))
 (define box-right (+ (* 3 toggle-step) 4))
 (define after-box (+ box-right 8))
-(define least-width 336)
+(define least-width 362)
 
 (define (search-view type width height
-                     #:replace? replace? #:case? case? #:words? words? #:regexp? regexp?
+                     #:replace? replace? #:selection selection #:case? case? #:words? words? #:regexp? regexp?
                      #:trouble trouble #:asked? asked? #:index index #:count count
                      #:hovered hovered)
   (define-values (middle replace-middle)
@@ -45,7 +45,7 @@
                 (list (fill left (+ middle 8) text-width 1 0 (if on? 'accent-text 'dim)))
                 '())))
   (define close-left (- width 8 button-size))
-  (define divider (+ after-box toggle-step 4))
+  (define divider (+ after-box (* 2 toggle-step) 4))
   (define arrows (+ divider 5))
   (define count-left (+ arrows (* 2 toggle-step) 6))
   (define-values (told color)
@@ -61,6 +61,12 @@
    (letters toggle-step 'words "wd" words? (tip "Match Whole Words" words-key))
    (letters (* 2 toggle-step) 'regexp ".*" regexp? (tip "Use Regular Expressions" regexp-key))
    (picture after-box middle 'replace 'replace replace? (tip "Toggle Replace" replace-key))
+   (let ([x (+ after-box toggle-step)])
+     (if (eq? selection 'none)
+         (list (icon (+ x (/ (- button-size icon-size) 2)) middle icon-size 'selection)
+               (tipped x (- middle (/ button-size 2)) button-size button-size
+                       (tip "Select code first to search only there" selection-key)))
+         (picture x middle 'selection 'selection (eq? selection 'on) (tip "Toggle Search Selection" selection-key))))
    (list (fill divider (- middle 8) 1 16 0 'border))
    (picture arrows middle 'previous 'previous #f (tip "Previous Match" previous-key))
    (picture (+ arrows toggle-step) middle 'next 'next #f (tip "Next Match" next-key))
@@ -86,8 +92,9 @@
 
   (define fixed (type (λ (font text) (* 7 (string-length text))) (λ (font) 16)))
   (define (view #:width [width 360] #:trouble [trouble #f] #:asked? [asked? #t] #:index [index #f] #:count [count 0]
-                #:words? [words? #f] #:replace? [replace? #f])
-    (search-view fixed width (if replace? two-rows one-row) #:replace? replace? #:case? #f #:words? words? #:regexp? #f
+                #:words? [words? #f] #:replace? [replace? #f]
+                #:selection [selection 'off])
+    (search-view fixed width (if replace? two-rows one-row) #:replace? replace? #:selection selection #:case? #f #:words? words? #:regexp? #f
                  #:trouble trouble #:asked? asked? #:index index #:count count #:hovered #f))
   (define (told items)
     (words-text (last (filter words? items))))
@@ -109,11 +116,17 @@
     (define items (view #:width least-width #:index 9999 #:count 99999 #:replace? #t))
     (check-equal? (tips items)
                   '("Match Case" "Match Whole Words" "Use Regular Expressions" "Toggle Replace"
-                    "Previous Match" "Next Match" "Close" "Replace Next Match" "Replace All Matches"))
+                    "Toggle Search Selection" "Previous Match" "Next Match" "Close" "Replace Next Match" "Replace All Matches"))
     (for ([item items] #:when (tipped? item))
       (match-define (tipped left top width height _) item)
       (check-true (<= 0 left (+ left width) least-width))
       (check-not-false (target-at items (+ left 12) (+ top 12)))))
 
   (test-case "a toggle that is on looks different"
-    (check-not-equal? (view #:words? #t) (view))))
+    (check-not-equal? (view #:words? #t) (view)))
+
+  (test-case "without a selection its button does nothing and tells why"
+    (define items (view #:selection 'none))
+    (define shown (findf (λ (item) (and (tipped? item) (regexp-match? #rx"^Select code" (tip-text (tipped-tip item))))) items))
+    (check-not-false shown)
+    (check-false (target-at items (+ (tipped-x shown) 12) (+ (tipped-y shown) 12)))))

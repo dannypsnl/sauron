@@ -7,7 +7,9 @@
          replacement
          match-at-or-after
          match-before
-         shift-matches)
+         shift-matches
+         shift-range
+         within)
 
 (require racket/list
          racket/match
@@ -81,6 +83,15 @@
 (define (match-before matches position)
   (define index (count-until matches (λ (found) (>= (car found) position))))
   (and (positive? (vector-length matches)) (sub1 (if (zero? index) (vector-length matches) index))))
+
+(define (within range matches)
+  (match-define (cons start end) range)
+  (vector-filter (λ (found) (and (<= start (car found)) (<= (cdr found) end))) matches))
+
+(define (shift-range range start change)
+  (match-define (cons from to) range)
+  (cons (if (<= from start) from (max start (+ from change)))
+        (if (< to start) to (max start (+ to change)))))
 
 (define (shift-matches matches edits)
   (define (shift found start change)
@@ -156,6 +167,20 @@
     (check-equal? (for/list ([position '(0 2 3 6 7)]) (match-before matches position)) '(1 1 0 0 1))
     (check-false (match-at-or-after (vector) 0))
     (check-false (match-before (vector) 0)))
+
+  (test-case "only whole matches in the range count"
+    (check-equal? (within '(2 . 7) (vector '(0 . 2) '(1 . 3) '(2 . 4) '(5 . 7) '(6 . 8))) (vector '(2 . 4) '(5 . 7))))
+
+  (test-case "the range grows and shrinks with the edits in it, and moves with those before it"
+    (check-equal? (shift-range '(4 . 8) 0 2) '(6 . 10))
+    (check-equal? (shift-range '(4 . 8) 4 2) '(4 . 10))
+    (check-equal? (shift-range '(4 . 8) 8 2) '(4 . 10))
+    (check-equal? (shift-range '(4 . 8) 9 2) '(4 . 8))
+    (check-equal? (shift-range '(4 . 8) 0 -2) '(2 . 6))
+    (check-equal? (shift-range '(4 . 8) 5 -2) '(4 . 6))
+    (check-equal? (shift-range '(4 . 8) 2 -4) '(2 . 4))
+    (check-equal? (shift-range '(4 . 8) 6 -4) '(4 . 6))
+    (check-equal? (shift-range '(4 . 8) 8 -2) '(4 . 8)))
 
   (test-case "matches move with the edits before them, an edited match is none any more"
     (define matches (vector '(2 . 4) '(6 . 8)))

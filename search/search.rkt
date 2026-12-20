@@ -21,6 +21,9 @@
     (define worker #f)
     (define select-found? #f)
     (define waiting '())
+    (define range-in-use #f)
+    (define last-selected #f)
+    (define selecting? #f)
     (define replacing? #f)
     (define shown-index #f)
     (define after-edit (new timer% [notify-callback (λ () (look!))]))
@@ -29,6 +32,16 @@
     (define/public (get-query) asked)
     (define/public (get-trouble) (and (string? pattern) pattern))
     (define/public (looking?) (and text (or worker (not snapshot)) #t))
+
+    (define/public (get-range) range-in-use)
+    (define/public (can-limit?) (and (or range-in-use last-selected) #t))
+    (define/public (toggle-range!)
+      (when (can-limit?)
+        (set! range-in-use (and (not range-in-use) last-selected))
+        (when range-in-use
+          (select-range! (car range-in-use) (car range-in-use))
+          (set! select-found? #t))
+        (look!)))
 
     (define/public (get-matches)
       (set! matches (if (> (length edits) edits-to-follow) (vector) (shift-matches matches (reverse edits))))
@@ -42,6 +55,7 @@
         (stop!)
         (when text (send text show-matches-of! #f))
         (set!-values (text snapshot matches edits waiting) (values new-text #f (vector) '() '()))
+        (set!-values (range-in-use last-selected) (values #f (and text (selected-range))))
         (when text
           (send text show-matches-of! this)
           (look!))))
@@ -66,11 +80,12 @@
         (unless snapshot (set! snapshot (text-of text)))
         (cond
           [(regexp? pattern)
-           (define-values (looked-through looked-for) (values snapshot pattern))
+           (define-values (looked-through looked-for range) (values snapshot pattern range-in-use))
            (define searcher
              (thread
               (λ ()
-                (define found (find-matches looked-through looked-for))
+                (define all (find-matches looked-through looked-for))
+                (define found (if range (within range all) all))
                 (queue-callback (λ () (when (eq? worker searcher) (found! found))) #f))))
            (set! worker searcher)]
           [else (found! (vector))])))
@@ -103,8 +118,16 @@
 
     (define/private (select! index)
       (match-define (cons start end) (vector-ref matches index))
-      (send text set-position start end)
+      (select-range! start end)
       (send text scroll-to-position start #f end 'none))
+
+    (define/private (select-range! start end)
+      (set! selecting? #t)
+      (send text set-position start end)
+      (set! selecting? #f))
+    (define/private (selected-range)
+      (define-values (start end) (values (send text get-start-position) (send text get-end-position)))
+      (and (< start end) (cons start end)))
 
     (define/private (selected? index)
       (equal? (vector-ref matches index) (cons (send text get-start-position) (send text get-end-position))))
@@ -128,7 +151,8 @@
            (define start (car (vector-ref matches index)))
            (replace-matches! (list index) (list new-text))
            (unless snapshot
-             (send text set-position (+ start (string-length new-text)))
+             (define after (+ start (string-length new-text)))
+             (select-range! after after)
              (set! select-found? #t)
              (look!))))))
     (define/public (replace-all! template)
@@ -155,12 +179,18 @@
 
     (define/public (edited! start change)
       (set! snapshot #f)
+      (define (shift range) (and range (shift-range range start change)))
+      (set!-values (range-in-use last-selected) (values (shift range-in-use) (shift last-selected)))
       (unless replacing?
         (set! edits (cons (cons start change) edits))
         (send after-edit start pause-after-edit #t)))
 
     (define/public (caret-moved!)
-      (when (and (null? edits) (not (equal? (get-index) shown-index)))
+      (define could-limit? (can-limit?))
+      (unless (or selecting? replacing?)
+        (set! last-selected (selected-range)))
+      (when (and (null? edits)
+                 (not (and (equal? (get-index) shown-index) (eq? (can-limit?) could-limit?))))
         (changed!)))))
 
 (define (text-of text)
@@ -331,6 +361,39 @@
         (check-equal? (content text) "one two")
         (check-equal? (selection text) '(0 3))
         (send text lock #f))))
+
+  (test-case "only the selected lines are searched and replaced, the rest stays as it is"
+    (call-with-search "one\none two one\none\none"
+      (λ (text search)
+        (send text set-position 4 19)
+        (ask! search "one")
+        (check-equal? (vector-length (send search get-matches)) 5)
+        (send search toggle-range!)
+        (await-matches search)
+        (check-equal? (send search get-matches) (vector '(4 . 7) '(12 . 15) '(16 . 19)))
+        (check-equal? (selection text) '(4 7))
+        (send search replace! "a one")
+        (await-matches search)
+        (check-equal? (selection text) '(14 17))
+        (send search replace-all! "1")
+        (await-matches search)
+        (check-equal? (content text) "one\na 1 two 1\n1\none")
+        (check-equal? (send search get-range) '(4 . 15))
+        (send search toggle-range!)
+        (await-matches search)
+        (check-equal? (vector-length (send search get-matches)) 2))))
+
+  (test-case "without a selection there is nothing to limit the search to"
+    (call-with-search "one two"
+      (λ (text search)
+        (ask! search "one")
+        (check-false (send search can-limit?))
+        (send text set-position 0 5)
+        (check-true (send search can-limit?))
+        (send text set-position 2)
+        (check-false (send search can-limit?))
+        (send search toggle-range!)
+        (check-false (send search get-range)))))
 
   (test-case "images are skipped"
     (call-with-search "a b"

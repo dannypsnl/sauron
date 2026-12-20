@@ -66,6 +66,7 @@
     a bad regular expression is told in the bar
   - a second field replaces the current match with enter, all of them with c+enter, one undo reverts all;
     with a regular expression, `\1` and the like put in the parts of the match
+  - a button limits searching and replacing to the lines that were selected, they are marked
   - DrRacket's menu items and keys to find and replace work with it, c+s+h shows the second field instead of c+s+r
 - the current project is analyzed when DrRacket starts, instead of only after switching to another project,
   references no longer say that files are not analyzed
