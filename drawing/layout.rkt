@@ -113,8 +113,10 @@
     (match look
       ['primary (values (if (equal? hovered value) 'accent-hovered 'accent) 'on-accent)]
       ['disabled (values 'disabled 'faint)]
-      ['plain (values (if (equal? hovered value) 'hovered 'background) 'dim)]))
-  (append (list (fill left top width button-height 5 background)
+      [(or 'plain 'outlined) (values (if (equal? hovered value) 'hovered 'background) 'dim)]))
+  (define edge (if (eq? look 'outlined) 1 0))
+  (append (if (zero? edge) '() (list (fill left top width button-height 5 'border)))
+          (list (fill (+ left edge) (+ top edge) (- width (* 2 edge)) (- button-height (* 2 edge)) (- 5 edge) background)
                 (words (+ left margin) middle label 'ui color)
                 (tipped left top width button-height shown-tip))
           (if (eq? look 'disabled) '() (list (target left top width button-height value)))))
