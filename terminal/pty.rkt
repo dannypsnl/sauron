@@ -23,13 +23,16 @@
   (if (eq? system 'macosx) (values 2 #x20000 #x4) (values 2 #x100 #x800)))
 (define-values (F_SETFD FD_CLOEXEC F_GETFL F_SETFL) (values 2 1 3 4))
 (define TIOCSWINSZ (if (eq? system 'macosx) #x80087467 #x5414))
+(define-values (POSIX_SPAWN_SETSIGDEF POSIX_SPAWN_SETSIGMASK) (values #x04 #x08))
+(define POSIX_SPAWN_SETSID (if (eq? system 'macosx) #x400 #x80))
+(define POSIX_SPAWN_CLOEXEC_DEFAULT #x4000)
 (define spawn-flags
-  (if (eq? system 'macosx)
-      (bitwise-ior #x04 #x08 #x400 #x4000)
-      (bitwise-ior #x04 #x08 #x80)))
+  (bitwise-ior POSIX_SPAWN_SETSIGDEF POSIX_SPAWN_SETSIGMASK POSIX_SPAWN_SETSID
+               (if (eq? system 'macosx) POSIX_SPAWN_CLOEXEC_DEFAULT 0)))
 (define-values (SIGHUP SIGKILL SIGCONT) (values 1 9 (if (eq? system 'macosx) 19 18)))
 (define WNOHANG 1)
 (define opaque-size 512)
+(define enter-folder-then-run "cd \"$0\" || cd; exec \"$@\"")
 
 (define-syntax-rule (define-c name type)
   (define name (get-ffi-obj 'name #f type (λ () #f))))
@@ -79,7 +82,7 @@
        (λ ()
          (fcntl slave F_SETFD FD_CLOEXEC)
          (set-size! slave columns rows)
-         (spawn (list* "/bin/sh" "-c" "cd \"$0\" || cd; exec \"$@\"" folder command) environment name))
+         (spawn (list* "/bin/sh" "-c" enter-folder-then-run folder command) environment name))
        (λ () (close slave))))
     (fcntl master F_SETFL (bitwise-ior O_NONBLOCK (fcntl master F_GETFL 0)))
     (define-values (input output) (unsafe-file-descriptor->port master 'terminal '(read write)))

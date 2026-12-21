@@ -40,13 +40,14 @@
     (if (style-inverse? look) (values behind text) (values text behind)))
 
   (define (x-of column) (+ left (* column cell-width)))
+  (define (y-of index) (+ top (- (* index cell-height) scroll)))
   (define (band from to y color)
     (define-values (start end) (values (round (x-of from)) (round (x-of to))))
     (fill start y (- end start) cell-height 0 color))
 
   (define (line-items index)
     (define line (send screen line index))
-    (define y (+ top (- (* index cell-height) scroll)))
+    (define y (y-of index))
     (define-values (glyphs styles) (values (row-glyphs line) (row-styles line)))
     (define end (min columns (vector-length glyphs)))
     (define-values (behinds texts)
@@ -83,7 +84,7 @@
          => (λ (glyph)
               (next (add1 column)
                     (append (or (box-items glyph (x-of column) y cell-width cell-height color)
-                                (list (words (x-of column) middle (if (char? glyph) (string glyph) glyph) font color)))
+                                (list (words (x-of column) middle (glyph->string glyph) font color)))
                             items)))]
         [else (next (add1 column) items)])))
 
@@ -103,13 +104,13 @@
     (define index (send screen cursor-line))
     (define glyph (vector-ref (row-glyphs (send screen line index)) column))
     (define x (x-of column))
-    (define y (+ top (- (* index cell-height) scroll)))
+    (define y (y-of index))
     (define width (* cell-width (if (and (char? glyph) (= 2 (char-columns glyph))) 2 1)))
     (case cursor
       [(block)
        (cons (fill x y width cell-height 0 'accent)
              (if glyph
-                 (list (words x (+ y (/ cell-height 2)) (if (char? glyph) (string glyph) glyph) 'code 'on-accent))
+                 (list (words x (+ y (/ cell-height 2)) (glyph->string glyph) 'code 'on-accent))
                  '()))]
       [else
        (list (fill x y width 1 0 'accent) (fill x (+ y cell-height -1) width 1 0 'accent)
@@ -123,6 +124,7 @@
       lines))
 
 (define (simple? glyph) (and (char? glyph) (char<? glyph #\rubout)))
+(define (glyph->string glyph) (if (char? glyph) (string glyph) glyph))
 (define (blank? text) (for/and ([char (in-string text)]) (char=? char #\space)))
 
 (module+ test

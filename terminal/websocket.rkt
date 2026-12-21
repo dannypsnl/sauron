@@ -11,6 +11,11 @@
 (define key-suffix #"258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
 (define-values (continuation-frame text-frame binary-frame close-frame ping-frame pong-frame)
   (values 0 1 2 8 9 10))
+(define final-bit 128)
+(define masked-bit 128)
+(define kind-bits 15)
+(define size-bits 127)
+(define-values (two-byte-size eight-byte-size) (values 126 127))
 
 (define websocket%
   (class object%
@@ -49,11 +54,15 @@
       (call-with-semaphore
        writing
        (λ ()
-         (write-byte (bitwise-ior 128 kind) out)
+         (write-byte (bitwise-ior final-bit kind) out)
          (cond
-           [(< size 126) (write-byte (+ 128 size) out)]
-           [(< size 65536) (write-byte 254 out) (write-bytes (integer->integer-bytes* size 2) out)]
-           [else (write-byte 255 out) (write-bytes (integer->integer-bytes* size 8) out)])
+           [(< size two-byte-size) (write-byte (bitwise-ior masked-bit size) out)]
+           [(< size 65536)
+            (write-byte (bitwise-ior masked-bit two-byte-size) out)
+            (write-bytes (integer->integer-bytes* size 2) out)]
+           [else
+            (write-byte (bitwise-ior masked-bit eight-byte-size) out)
+            (write-bytes (integer->integer-bytes* size 8) out)])
          (write-bytes mask out)
          (write-bytes masked out)
          (flush-output out))))
@@ -67,9 +76,9 @@
       (define read (if (zero? size) #"" (read-bytes size in)))
       (if (and (bytes? read) (= (bytes-length read) size)) read (raise-ended)))
     (define (read-size short)
-      (case short
-        [(126) (integer-bytes->integer (read-exactly 2) #f #t)]
-        [(127) (integer-bytes->integer (read-exactly 8) #f #t)]
+      (cond
+        [(= short two-byte-size) (integer-bytes->integer (read-exactly 2) #f #t)]
+        [(= short eight-byte-size) (integer-bytes->integer (read-exactly 8) #f #t)]
         [else short]))
 
     (define/public (receive!)
@@ -78,8 +87,8 @@
           (define head (read-byte in))
           (define second-byte (if (eof-object? head) head (read-byte in)))
           (when (eof-object? second-byte) (return eof))
-          (define frame (bitwise-and head 15))
-          (define payload (read-exactly (read-size (bitwise-and second-byte 127))))
+          (define frame (bitwise-and head kind-bits))
+          (define payload (read-exactly (read-size (bitwise-and second-byte size-bits))))
           (cond
             [(= frame close-frame) (return eof)]
             [(= frame ping-frame) (write-frame! pong-frame payload) (loop kind parts)]
@@ -88,7 +97,7 @@
              (define message-kind (if (= frame continuation-frame) kind frame))
              (define all (cons payload parts))
              (cond
-               [(zero? (bitwise-and head 128)) (loop message-kind all)]
+               [(zero? (bitwise-and head final-bit)) (loop message-kind all)]
                [else
                 (define message (apply bytes-append (reverse all)))
                 (return (if (eqv? message-kind text-frame) (bytes->string/utf-8 message #\uFFFD) message))])]))))
