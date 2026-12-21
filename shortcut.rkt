@@ -27,9 +27,6 @@
 (define (send-command command editor event)
   (send (send editor get-keymap) call-function command editor event #t))
 
-;;; the receiver of a keybinding can be any editor or window that has focus, e.g. the file
-;;; tree, so bindings check what they get before using it
-; code-editor? : definitions or interactions of DrRacket
 (define (code-editor? receiver)
   (and (is-a? receiver racket:text<%>)
        (object-method-arity-includes? receiver 'get-tab 0)))
@@ -40,7 +37,6 @@
   (when (code-editor? editor) (f editor event)))
 (define ((when-text f) editor event)
   (when (is-a? editor text%) (f editor event)))
-; receiver-frame : the top-level window that the receiver belongs to
 (define (receiver-frame receiver)
   (cond
     [(is-a? receiver window<%>) (send receiver get-top-level-window)]
@@ -48,50 +44,37 @@
      => (λ (canvas) (send canvas get-top-level-window))]
     [else #f]))
 
-;;; c+e run REPL
 (cmd/ctrl+ "e" (when-code-editor (λ (editor event) (send-command "run" editor event))))
-;;; c+enter run selected, enclosed, or nearest expression
 (cmd/ctrl+ "enter" (when-code-editor (λ (editor _event)
                                        (define shift-focus? #f)
                                        (define sp (send editor get-start-position))
                                        (cond
                                          [(not (= sp (send editor get-end-position)))
-                                          ;; we have a selection, send that to REPL
                                           (send-range-to-repl editor (send editor get-start-position) (send editor get-end-position) shift-focus?)]
                                          [(not (sexp-navigable? editor)) (void)]
                                          [(send editor find-up-sexp sp)
-                                          ;; we are inside some expression;
-                                          ;; find the enclosing expression
                                           (define pos (send editor find-up-sexp sp))
                                           (send-range-to-repl editor
                                                               pos
                                                               (send editor get-forward-sexp pos)
                                                               shift-focus?)]
                                          [else
-                                          ;; we are in the top-level, try best to find a next (foward) or previous (backward) expression
                                           (define fw (send editor get-forward-sexp sp))
                                           (define bw (send editor get-backward-sexp sp))
                                           (cond
-                                            ; no proper expression can be sent to REPL, do nothing
                                             [(and (not fw) (not bw)) (void)]
                                             [(not fw) (send-range-to-repl editor bw (send editor get-forward-sexp bw) shift-focus?)]
                                             [else (send-range-to-repl editor (send editor get-backward-sexp fw) fw shift-focus?)])]))))
 
 (define (send-range-to-repl editor start end shift-focus?)
-  #|
-  start to end is the fragment (should be an expression) be sent to REPL
-  shift-focus? is #t, the focus will move to REPL panel
-  |#
-  (unless (= start end) ;; don't send empty regions
+  (unless (= start end)
     (define ints (send (send editor get-tab) get-ints))
     (define frame (send (send editor get-tab) get-frame))
-    ;; copy the expression over to the interactions window
     (send editor move/copy-to-edit
           ints start end
           (send ints last-position)
           #:try-to-move? #f)
 
-    ;; erase any trailing whitespace
     (let loop ()
       (define last-pos (- (send ints last-position) 1))
       (when (last-pos . > . 0)
@@ -100,34 +83,27 @@
           (send ints delete last-pos (+ last-pos 1))
           (loop))))
 
-    ;; put back a single newline
     (send ints insert
           "\n"
           (send ints last-position)
           (send ints last-position))
 
-    ;; make sure the interactions is visible
-    ;; and run the submitted expression
     (send frame ensure-rep-shown ints)
     (when shift-focus? (send (send ints get-canvas) focus))
     (send ints do-submission)))
 
-;;; f2 rename identifier
 (keybinding "f2"
             (when-code-editor
               (λ (editor event)
                 (unless (and (object-method-arity-includes? editor 'rename-at-cursor 0)
                              (send editor rename-at-cursor))
                   (send-command "Rename Identifier" editor event)))))
-;;; c+s save file
 (cmd/ctrl+ "s"
            (λ (editor event)
              (when (object-method-arity-includes? editor 'set-needs-execution-message 1)
                (define filename (send editor get-filename))
                (if filename
-                   ; if file exists
                    (send editor save-file)
-                   ; else invoke the finder helper to store file
                    (let ([project-dir (preferences:get 'current-project)])
                      (define filename (if project-dir
                                           (finder:put-file "Untitled" (if (path? project-dir)
@@ -136,7 +112,6 @@
                                           (finder:put-file)))
                      (when filename
                        (send editor save-file filename)))))))
-;;; c+x cut line if no selection, else cut selection
 (cmd/ctrl+ "x"
            (when-text
              (λ (editor event)
@@ -150,9 +125,6 @@
                           [end (send editor line-end-position end-line)])
                      (send editor set-position start end)))
                  (send-command "cut-clipboard" editor event)))))
-;;; c+click
-; 1. jump to definition (on a binding/reference)
-; 2. show references of current definition (on a definition)
 (define (jump-to-definition-or-references editor event)
   (define filename (send editor get-filename))
   (define start-pos (send editor get-start-position))
@@ -178,14 +150,12 @@
     (remembering-place (λ () (jump-to-definition-or-references editor event)))))
 (cmd/ctrl+ "leftbutton" (when-code-editor jump-from-click))
 
-;;; c+s+t reopen the recently closed tab
 (cmd/ctrl+ "s:t"
            (λ (editor event)
              (define frame (receiver-frame editor))
              (when (and frame (object-method-arity-includes? frame 'reopen-closed-tab 0))
                (send frame reopen-closed-tab))))
 
-;;; delete whole thing from current position to the start of line
 (cmd/ctrl+ "backspace"
            (when-text
              (λ (editor event)
@@ -194,27 +164,22 @@
                (define start (send editor line-start-position line))
                (send editor delete start end))))
 
-;;; delete previous sexp
 (opt/alt+
   "backspace"
   (λ (editor event)
     (if (sexp-navigable? editor)
         (let* ([cur-pos (send editor get-start-position)]
                [pre-sexp-pos (send editor get-backward-sexp cur-pos)])
-          ; ensure pre-sexp existed
           (when pre-sexp-pos
             (send editor delete pre-sexp-pos cur-pos)))
         (send (if (object-method-arity-includes? editor 'get-editor 0) (send editor get-editor) editor)
               delete
               'start))))
 
-;;; comment/uncomment selected text, if no selected text, target is current line
 (cmd/ctrl+
   "semicolon"
   (when-code-editor
     (λ (editor event)
-      ; NOTE: get-start-position and get-end-position would have same value when no selected text
-      ; following code comment all lines of selected text(or automatically select cursor line)
       (let* ([start-line (send editor position-line (send editor get-start-position))]
              [end-line (send editor position-line (send editor get-end-position))]
              [start (send editor line-start-position start-line)]
@@ -232,7 +197,6 @@
              (λ (editor event)
                (define filename-<?> (send editor get-filename))
                (when filename-<?>
-                 ;;; FIXME: this should also works for untitled file
                  (define doc-page-<?> (get-doc filename-<?> (send editor get-start-position)))
                  (when doc-page-<?>
                    (send-url doc-page-<?> #f))))))
