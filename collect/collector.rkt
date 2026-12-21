@@ -181,8 +181,8 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
     (check-equal? (reference-starts 'y) '()))
 
   (test-case "a binder of any language lists where it is used, also a local one"
-    (define content (string-join '("#lang rhombus" "fun twice(n): n + n" "twice(1)") "\n"))
-    (define binders (record-binders (collect content #:suffix "rhm")))
+    (define content (string-join '("#lang scribble/manual" "@(define (twice n) (+ n n))" "@(twice 1)") "\n"))
+    (define binders (record-binders (collect content #:suffix "scrbl")))
     (match-define (list binder first-use second-use) (positions-of "n" content))
     (check-equal? (interval-map-ref binders binder)
                   (list "n" (list first-use (add1 first-use)) (list second-use (add1 second-use)))))
