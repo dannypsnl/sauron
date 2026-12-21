@@ -12,6 +12,8 @@ Sauron is a plugin of DrRacket to make it be a better Racket IDE, see more in [u
 5. Execute selection, enclosed, or nearest expression
 6. ...
 
+<img width="2032" height="1162" alt="image" src="https://github.com/user-attachments/assets/a4d26f1c-2f64-4798-8b9e-257f624e1191" />
+
 ### Install
 
 ```sh
