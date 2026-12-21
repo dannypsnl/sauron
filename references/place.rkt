@@ -59,20 +59,20 @@
   (require rackunit
            "../test-preferences.rkt")
 
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define hidden-frame%
+       (class placed-frame%
+         (super-new [label "test"])
+         (inherit get-left-width get-x get-y get-width get-height)
+         (define/override (get-content) #f)
+         (define/override (add-canvases!) (void))
+         (define/override (is-shown?) #t)
+         (define/public (place)
+           (list (get-x) (get-y) (get-width) (get-height) (get-left-width)))))
 
-  (define hidden-frame%
-    (class placed-frame%
-      (super-new [label "test"])
-      (inherit get-left-width get-x get-y get-width get-height)
-      (define/override (get-content) #f)
-      (define/override (add-canvases!) (void))
-      (define/override (is-shown?) #t)
-      (define/public (place)
-        (list (get-x) (get-y) (get-width) (get-height) (get-left-width)))))
-
-  (test-case "a window remembered on a screen that is gone keeps its size, but is visible"
-    (preferences:set place-key '(90000 -5000 640 400 300))
-    (match-define (list x y width height left-width) (send (new hidden-frame%) place))
-    (check-true (reachable? x y width (current-screens)))
-    (check-equal? (list width height left-width) '(640 400 300))))
+     (test-case "a window remembered on a screen that is gone keeps its size, but is visible"
+       (preferences:set place-key '(90000 -5000 640 400 300))
+       (match-define (list x y width height left-width) (send (new hidden-frame%) place))
+       (check-true (reachable? x y width (current-screens)))
+       (check-equal? (list width height left-width) '(640 400 300))))))

@@ -50,51 +50,51 @@
            rackunit
            "../test-preferences.rkt")
 
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define code (new text%))
+     (send code insert (string-append* (make-list 50 "x ")))
+     (define tab
+       (new (class object%
+              (super-new)
+              (define/public (get-defs) code))))
+     (define frame
+       (new (class frame:text%
+              (super-new)
+              (define/override (show on?) (void))
+              (define/public (get-current-tab) tab)
+              (define/public (get-tabs) (list tab))
+              (define/public (change-to-tab _tab) (void)))))
+     (send (group:get-the-frame-group) set-active-frame frame)
+     (define (caret) (send code get-start-position))
+     (define (jump! position)
+       (remembering-place (λ () (send code set-position position))))
 
-  (define code (new text%))
-  (send code insert (string-append* (make-list 50 "x ")))
-  (define tab
-    (new (class object%
-           (super-new)
-           (define/public (get-defs) code))))
-  (define frame
-    (new (class frame:text%
-           (super-new)
-           (define/override (show on?) (void))
-           (define/public (get-current-tab) tab)
-           (define/public (get-tabs) (list tab))
-           (define/public (change-to-tab _tab) (void)))))
-  (send (group:get-the-frame-group) set-active-frame frame)
-  (define (caret) (send code get-start-position))
-  (define (jump! position)
-    (remembering-place (λ () (send code set-position position))))
+     (define menu (new menu% [parent (send frame get-menu-bar)] [label "View"]))
+     (add-history-items! menu)
+     (match-define (list back-item forward-item) (send menu get-items))
+     (match-define (list back-button forward-button)
+       (send (add-history-buttons! (new horizontal-panel% [parent (send frame get-area-container)])) get-children))
 
-  (define menu (new menu% [parent (send frame get-menu-bar)] [label "View"]))
-  (add-history-items! menu)
-  (match-define (list back-item forward-item) (send menu get-items))
-  (match-define (list back-button forward-button)
-    (send (add-history-buttons! (new horizontal-panel% [parent (send frame get-area-container)])) get-children))
+     (define (choose! item) (send item command (new control-event% [event-type 'menu])))
+     (define (click! button)
+       (for ([kind '(enter left-down left-up leave)])
+         (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12]))))
 
-  (define (choose! item) (send item command (new control-event% [event-type 'menu])))
-  (define (click! button)
-    (for ([kind '(enter left-down left-up leave)])
-      (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12]))))
+     (test-case "the buttons and the menu go where the jumps were"
+       (for ([go-back (list (λ () (click! back-button)) (λ () (choose! back-item)))]
+             [go-forward (list (λ () (click! forward-button)) (λ () (choose! forward-item)))])
+         (send code set-position 6)
+         (jump! 40)
+         (jump! 80)
+         (go-back)
+         (check-equal? (caret) 40)
+         (go-back)
+         (check-equal? (caret) 6)
+         (go-forward)
+         (go-forward)
+         (check-equal? (caret) 80)
+         (go-back)
+         (go-back)))
 
-  (test-case "the buttons and the menu go where the jumps were"
-    (for ([go-back (list (λ () (click! back-button)) (λ () (choose! back-item)))]
-          [go-forward (list (λ () (click! forward-button)) (λ () (choose! forward-item)))])
-      (send code set-position 6)
-      (jump! 40)
-      (jump! 80)
-      (go-back)
-      (check-equal? (caret) 40)
-      (go-back)
-      (check-equal? (caret) 6)
-      (go-forward)
-      (go-forward)
-      (check-equal? (caret) 80)
-      (go-back)
-      (go-back)))
-
-  (send (group:get-the-frame-group) remove-frame frame))
+     (send (group:get-the-frame-group) remove-frame frame))))

@@ -83,21 +83,21 @@
   (require rackunit
            "../test-preferences.rkt")
 
-  (isolate-preferences!)
-
-  (test-case "a field is told when another part of the window is used, not when another window is"
-    (define focused #f)
-    (define blurs 0)
-    (define frame (new (class frame% (super-new [label ""]) (define/override (get-focus-window) focused))))
-    (define canvas
-      (new field-canvas% [parent frame] [editor (new field-editor% [placeholder ""] [on-edit void])] [field-height 30]
-           [on-blur (λ () (set! blurs (add1 blurs)))]))
-    (define (leave-for! window)
-      (set! focused window)
-      (send canvas on-focus #f)
-      (let handle-events () (when (yield) (handle-events))))
-    (leave-for! #f)
-    (leave-for! canvas)
-    (check-equal? blurs 0)
-    (leave-for! (new canvas% [parent frame]))
-    (check-equal? blurs 1)))
+  (call-with-isolated-preferences
+   (λ ()
+     (test-case "a field is told when another part of the window is used, not when another window is"
+       (define focused #f)
+       (define blurs 0)
+       (define frame (new (class frame% (super-new [label ""]) (define/override (get-focus-window) focused))))
+       (define canvas
+         (new field-canvas% [parent frame] [editor (new field-editor% [placeholder ""] [on-edit void])] [field-height 30]
+              [on-blur (λ () (set! blurs (add1 blurs)))]))
+       (define (leave-for! window)
+         (set! focused window)
+         (send canvas on-focus #f)
+         (let handle-events () (when (yield) (handle-events))))
+       (leave-for! #f)
+       (leave-for! canvas)
+       (check-equal? blurs 0)
+       (leave-for! (new canvas% [parent frame]))
+       (check-equal? blurs 1)))))

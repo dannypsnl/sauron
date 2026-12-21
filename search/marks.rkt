@@ -81,41 +81,41 @@
            "../test-preferences.rkt"
            "../test-screen.rkt")
 
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define (marked-columns matches current #:range [range #f]
+                             #:in [content "one two one\nand one"] #:at [positions '(0 4 8 12 16)])
+       (define text (new (searched-text-mixin text:basic%)))
+       (send text set-admin (new test-screen%))
+       (send text insert content)
+       (send text show-matches-of!
+             (new (class object%
+                    (super-new)
+                    (define/public (get-matches) matches)
+                    (define/public (get-index) current)
+                    (define/public (get-range) range)
+                    (define/public (edited! _start _change) (void))
+                    (define/public (caret-moved!) (void)))))
+       (define bitmap (make-bitmap 400 100 #f))
+       (define dc (new bitmap-dc% [bitmap bitmap]))
+       (send dc set-background (background-color))
+       (send dc clear)
+       (send text on-paint #t dc 0 0 400 100 0 0 'no-caret)
+       (define (color-at position)
+         (define-values (x y pixel) (values (box 0) (box 0) (make-bytes 4)))
+         (send text position-location position x y)
+         (send bitmap get-argb-pixels (+ 4 (exact-round (unbox x))) (+ 6 (exact-round (unbox y))) 1 1 pixel)
+         (rest (bytes->list pixel)))
+       (define (channels color) (list (send color red) (send color green) (send color blue)))
+       (for/list ([position positions])
+         (define seen (color-at position))
+         (cond
+           [(equal? seen (channels (match-color))) 'current]
+           [(equal? seen (channels (other-match-color))) 'other]
+           [(equal? seen (channels (range-color))) 'range]
+           [(equal? seen (channels (background-color))) 'none]
+           [else seen])))
 
-  (define (marked-columns matches current #:range [range #f]
-                          #:in [content "one two one\nand one"] #:at [positions '(0 4 8 12 16)])
-    (define text (new (searched-text-mixin text:basic%)))
-    (send text set-admin (new test-screen%))
-    (send text insert content)
-    (send text show-matches-of!
-          (new (class object%
-                 (super-new)
-                 (define/public (get-matches) matches)
-                 (define/public (get-index) current)
-                 (define/public (get-range) range)
-                 (define/public (edited! _start _change) (void))
-                 (define/public (caret-moved!) (void)))))
-    (define bitmap (make-bitmap 400 100 #f))
-    (define dc (new bitmap-dc% [bitmap bitmap]))
-    (send dc set-background (background-color))
-    (send dc clear)
-    (send text on-paint #t dc 0 0 400 100 0 0 'no-caret)
-    (define (color-at position)
-      (define-values (x y pixel) (values (box 0) (box 0) (make-bytes 4)))
-      (send text position-location position x y)
-      (send bitmap get-argb-pixels (+ 4 (exact-round (unbox x))) (+ 6 (exact-round (unbox y))) 1 1 pixel)
-      (rest (bytes->list pixel)))
-    (define (channels color) (list (send color red) (send color green) (send color blue)))
-    (for/list ([position positions])
-      (define seen (color-at position))
-      (cond
-        [(equal? seen (channels (match-color))) 'current]
-        [(equal? seen (channels (other-match-color))) 'other]
-        [(equal? seen (channels (range-color))) 'range]
-        [(equal? seen (channels (background-color))) 'none]
-        [else seen])))
-
-  (test-case "every match is marked, the current one stronger, nothing else"
-    (check-equal? (marked-columns (vector '(0 . 3) '(8 . 11) '(16 . 19)) 1) '(other none current none other))
-    (check-equal? (marked-columns (vector) #f) '(none none none none none))))
+     (test-case "every match is marked, the current one stronger, nothing else"
+       (check-equal? (marked-columns (vector '(0 . 3) '(8 . 11) '(16 . 19)) 1) '(other none current none other))
+       (check-equal? (marked-columns (vector) #f) '(none none none none none))))))

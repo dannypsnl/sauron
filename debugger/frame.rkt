@@ -84,66 +84,66 @@
 (module+ test
   (require rackunit
            "../test-preferences.rkt")
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define own-view-shown? #f)
+     (define running? #f)
+     (define tab
+       (new (class object%
+              (super-new)
+              (define/public (debug?) #t)
+              (define/public (get-break-status) #f)
+              (define/public (get-stack-frames) #f)
+              (define/public (is-running?) running?)
+              (define/public (get-ints) interactions)
+              (define/public (get-breakpoints) (make-hash))
+              (define/public (get-defs) definitions))))
+     (define interactions (new (class object% (super-new) (define/public (evaluation-thread-dead?) #f))))
+     (define definitions (new text%))
+     (define plain-frame%
+       (class frame%
+         (super-new [label ""] [width 800] [height 500])
+         (define view (new menu% [label "View"] [parent (new menu-bar% [parent this])]))
+         (define/public (get-show-menu) view)
+         (define/public (get-definitions/interactions-panel-parent) (new vertical-panel% [parent this]))
+         (define/public (get-current-tab) tab)
+         (define/public (get-tabs) (list tab))
+         (define button (new button% [label "Debug"] [parent this]))
+         (define/public (get-debug-button) button)
+         (define/public (get-step-button) button)
+         (define/public (show-debug) (set! own-view-shown? #t))
+         (define/public (hide-debug) (set! own-view-shown? #f))
+         (define/public (register-vars _mark) (void))
+         (define/public (execute-callback) (set! running? #t))
+         (get-definitions/interactions-panel-parent)))
+     (define (call-with-frame use)
+       (define frame (new ((debugger-frame-mixin (λ (_) #t)) plain-frame%)))
+       (define item (first (send (send frame get-show-menu) get-items)))
+       (send frame show #t)
+       (dynamic-wind void
+                     (λ () (use frame (send frame get-debugger-panel) (λ () (send item command (new control-event% [event-type 'menu])))))
+                     (λ ()
+                       (send frame on-close)
+                       (send frame show #f))))
 
-  (define own-view-shown? #f)
-  (define running? #f)
-  (define tab
-    (new (class object%
-           (super-new)
-           (define/public (debug?) #t)
-           (define/public (get-break-status) #f)
-           (define/public (get-stack-frames) #f)
-           (define/public (is-running?) running?)
-           (define/public (get-ints) interactions)
-           (define/public (get-breakpoints) (make-hash))
-           (define/public (get-defs) definitions))))
-  (define interactions (new (class object% (super-new) (define/public (evaluation-thread-dead?) #f))))
-  (define definitions (new text%))
-  (define plain-frame%
-    (class frame%
-      (super-new [label ""] [width 800] [height 500])
-      (define view (new menu% [label "View"] [parent (new menu-bar% [parent this])]))
-      (define/public (get-show-menu) view)
-      (define/public (get-definitions/interactions-panel-parent) (new vertical-panel% [parent this]))
-      (define/public (get-current-tab) tab)
-      (define/public (get-tabs) (list tab))
-      (define button (new button% [label "Debug"] [parent this]))
-      (define/public (get-debug-button) button)
-      (define/public (get-step-button) button)
-      (define/public (show-debug) (set! own-view-shown? #t))
-      (define/public (hide-debug) (set! own-view-shown? #f))
-      (define/public (register-vars _mark) (void))
-      (define/public (execute-callback) (set! running? #t))
-      (get-definitions/interactions-panel-parent)))
-  (define (call-with-frame use)
-    (define frame (new ((debugger-frame-mixin (λ (_) #t)) plain-frame%)))
-    (define item (first (send (send frame get-show-menu) get-items)))
-    (send frame show #t)
-    (dynamic-wind void
-                  (λ () (use frame (send frame get-debugger-panel) (λ () (send item command (new control-event% [event-type 'menu])))))
-                  (λ ()
-                    (send frame on-close)
-                    (send frame show #f))))
+     (test-case "View | Debugger opens and hides the panel, so does DrRacket's Debug button, instead of its own view"
+       (call-with-frame
+        (λ (frame panel choose!)
+          (check-false (send panel is-shown?))
+          (choose!)
+          (check-true (send panel is-shown?))
+          (choose!)
+          (check-false (send panel is-shown?))
+          (send frame show-debug)
+          (check-true (send panel is-shown?))
+          (check-false own-view-shown?)
+          (choose!)
+          (check-false (send panel is-shown?))
+          (check-false own-view-shown?))))
 
-  (test-case "View | Debugger opens and hides the panel, so does DrRacket's Debug button, instead of its own view"
-    (call-with-frame
-     (λ (frame panel choose!)
-       (check-false (send panel is-shown?))
-       (choose!)
-       (check-true (send panel is-shown?))
-       (choose!)
-       (check-false (send panel is-shown?))
-       (send frame show-debug)
-       (check-true (send panel is-shown?))
-       (check-false own-view-shown?)
-       (choose!)
-       (check-false (send panel is-shown?))
-       (check-false own-view-shown?))))
-
-  (test-case "an open panel is open again in the next window"
-    (call-with-frame (λ (_frame _panel choose!) (choose!)))
-    (call-with-frame
-     (λ (_frame panel _choose!)
-       (sleep/yield 0.3)
-       (check-true (send panel is-shown?))))))
+     (test-case "an open panel is open again in the next window"
+       (call-with-frame (λ (_frame _panel choose!) (choose!)))
+       (call-with-frame
+        (λ (_frame panel _choose!)
+          (sleep/yield 0.3)
+          (check-true (send panel is-shown?))))))))

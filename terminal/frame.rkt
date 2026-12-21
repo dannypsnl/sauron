@@ -67,46 +67,46 @@
 (module+ test
   (require rackunit
            "../test-preferences.rkt")
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define calls '())
+     (define (note! call) (set! calls (append calls (list call))))
+     (define (calls-of act!)
+       (set! calls '())
+       (act!)
+       calls)
 
-  (define calls '())
-  (define (note! call) (set! calls (append calls (list call))))
-  (define (calls-of act!)
-    (set! calls '())
-    (act!)
-    calls)
+     (define noting-panel%
+       (class vertical-panel%
+         (init-field leave!)
+         (super-new)
+         (define/public (open!) (note! 'open))
+         (define/public (rest!) (note! 'rest))
+         (define/public (close!) (note! 'close))
+         (define/public (press-key! _receiver event) (eqv? (send event get-key-code) #\a))))
+     (define frame
+       (new (terminal-frame-mixin
+             #:panel% noting-panel%
+             (class frame%
+               (super-new [label ""])
+               (define view (new menu% [label "View"] [parent (new menu-bar% [parent this])]))
+               (define/public (get-show-menu) view)
+               (define/public (get-definitions/interactions-panel-parent) (new vertical-panel% [parent this]))
+               (define/public (focus-code!) (note! 'code))
+               (define/override (on-subwindow-char _receiver _event) (note! 'frame) #t)
+               (send this get-definitions/interactions-panel-parent)))))
+     (define (press! key) (send frame on-subwindow-char frame (new key-event% [key-code key])))
 
-  (define noting-panel%
-    (class vertical-panel%
-      (init-field leave!)
-      (super-new)
-      (define/public (open!) (note! 'open))
-      (define/public (rest!) (note! 'rest))
-      (define/public (close!) (note! 'close))
-      (define/public (press-key! _receiver event) (eqv? (send event get-key-code) #\a))))
-  (define frame
-    (new (terminal-frame-mixin
-          #:panel% noting-panel%
-          (class frame%
-            (super-new [label ""])
-            (define view (new menu% [label "View"] [parent (new menu-bar% [parent this])]))
-            (define/public (get-show-menu) view)
-            (define/public (get-definitions/interactions-panel-parent) (new vertical-panel% [parent this]))
-            (define/public (focus-code!) (note! 'code))
-            (define/override (on-subwindow-char _receiver _event) (note! 'frame) #t)
-            (send this get-definitions/interactions-panel-parent)))))
-  (define (press! key) (send frame on-subwindow-char frame (new key-event% [key-code key])))
+     (test-case "the terminal opens below the code and hides again, hidden it gets no keys"
+       (check-false (send frame get-terminal))
+       (check-equal? (calls-of (λ () (send frame toggle-terminal!) (press! #\a) (press! #\b))) '(open frame))
+       (define terminal (send frame get-terminal))
+       (check-true (send terminal is-shown?))
+       (check-equal? (calls-of (λ () (send frame toggle-terminal!) (press! #\a))) '(rest code frame))
+       (check-false (send terminal is-shown?))
+       (send frame toggle-terminal!)
+       (check-eq? (send frame get-terminal) terminal))
 
-  (test-case "the terminal opens below the code and hides again, hidden it gets no keys"
-    (check-false (send frame get-terminal))
-    (check-equal? (calls-of (λ () (send frame toggle-terminal!) (press! #\a) (press! #\b))) '(open frame))
-    (define terminal (send frame get-terminal))
-    (check-true (send terminal is-shown?))
-    (check-equal? (calls-of (λ () (send frame toggle-terminal!) (press! #\a))) '(rest code frame))
-    (check-false (send terminal is-shown?))
-    (send frame toggle-terminal!)
-    (check-eq? (send frame get-terminal) terminal))
-
-  (test-case "the terminal hides when its shell ends, and is closed with the window"
-    (check-equal? (calls-of (get-field leave! (send frame get-terminal))) '(rest code))
-    (check-equal? (calls-of (λ () (send frame on-close))) '(close))))
+     (test-case "the terminal hides when its shell ends, and is closed with the window"
+       (check-equal? (calls-of (get-field leave! (send frame get-terminal))) '(rest code))
+       (check-equal? (calls-of (λ () (send frame on-close))) '(close))))))

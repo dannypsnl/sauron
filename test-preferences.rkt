@@ -1,5 +1,6 @@
 #lang racket/base
 (provide isolate-preferences!
+         call-with-isolated-preferences
          look-of-drracket?)
 (require framework/preferences)
 
@@ -13,3 +14,9 @@
      (if (read? name) (read-preference name default) (default))))
   (preferences:low-level-put-preferences void)
   (preferences:current-layer (preferences:new-layer (preferences:current-layer))))
+
+(define (call-with-isolated-preferences use)
+  (parameterize ([preferences:low-level-get-preference (λ (_name [default (λ () #f)]) (default))]
+                 [preferences:low-level-put-preferences void]
+                 [preferences:current-layer (preferences:new-layer (preferences:current-layer))])
+    (use)))

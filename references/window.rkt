@@ -81,12 +81,10 @@
         [(#\return numpad-enter) (press jump!)]
         [else #f]))))
 
-(define window #f)
+(define windows (make-hasheq))
 (define window-class (make-parameter references-window%))
 (define (open-window)
-  (unless window
-    (set! window (new (window-class))))
-  window)
+  (hash-ref! windows (window-class) (λ () (new (window-class)))))
 
 (define (counted count thing)
   (format "~a ~a~a" count thing (if (= count 1) "" "s")))
@@ -195,79 +193,80 @@
   (require rackunit
            "../test-preferences.rkt")
 
-  (isolate-preferences!)
-
-  (define directory (normalize-path (make-temporary-directory)))
-  (preferences:set-default 'current-project (path->string directory) path-string?)
-  (define opened '())
-  (handler:insert-format-handler "test" (λ (_) #t)
-                                 (λ (path) (set! opened (cons path opened)) #f))
-
   (define hidden-window%
     (class references-window%
       (super-new)
       (define shown? #f)
       (define/override (show on?) (set! shown? on?))
       (define/override (is-shown?) shown?)))
-  (window-class hidden-window%)
 
-  (define (file name . lines)
-    (define path (build-path directory name))
-    (display-lines-to-file lines path #:exists 'truncate)
-    path)
-  (define defining
-    (file "defining.rkt"
-          "#lang racket/base" "(provide x unused)" "(define x 1)" "(define unused 2)"
-          "(define (f x) (define y x) (+ x y))" "(f x)"))
-  (define using
-    (file "using.rkt" "#lang racket/base" "\"中文\"" "(require \"defining.rkt\")" "x" "(list x)"))
-  (for ([path (list defining using)]) (await-record path))
+  (parameterize ([window-class hidden-window%])
+    (call-with-isolated-preferences
+     (λ ()
+       (define window (open-window))
+       (define directory (normalize-path (make-temporary-directory)))
+       (preferences:set-default 'current-project (path->string directory) path-string?)
+       (define opened '())
+       (handler:insert-format-handler "test" (λ (_) #t)
+                                      (λ (path) (set! opened (cons path opened)) #f))
 
-  (define (press key [command? #f])
-    (define mac? (eq? (system-type 'os) 'macosx))
-    (send window on-subwindow-char window
-          (new key-event% [key-code key]
-               [meta-down (and command? mac?)] [control-down (and command? (not mac?))])))
-  (define (of-model get) (get (send window get-model)))
-  (define (header) (of-model (λ (model) (list (get-field title model) (get-field detail model)))))
-  (define (selected)
-    (define r (of-model (λ (model) (get-field selected model))))
-    (and r (format "~a: ~a" (add1 (reference-line r)) (reference-text r))))
-  (define (shown) (of-model (λ (model) (get-field shown model))))
-  (define (previewed)
-    (match (and (shown) (code-selected (shown)))
-      [(mark start (? values end))
-       (define preview (send window get-preview))
-       (format "~a: ~a" (add1 (send preview position-paragraph start)) (send preview get-text start end))]
-      [_ #f]))
+       (define (file name . lines)
+         (define path (build-path directory name))
+         (display-lines-to-file lines path #:exists 'truncate)
+         path)
+       (define defining
+         (file "defining.rkt"
+               "#lang racket/base" "(provide x unused)" "(define x 1)" "(define unused 2)"
+               "(define (f x) (define y x) (+ x y))" "(f x)"))
+       (define using
+         (file "using.rkt" "#lang racket/base" "\"中文\"" "(require \"defining.rkt\")" "x" "(list x)"))
+       (for ([path (list defining using)]) (await-record path))
 
-  (test-case "references of a global in two files, without the locals of the same name"
-    (show-references defining 'x)
-    (check-equal? (header) '("x" "4 references in 2 files"))
-    (define steps
-      (for/list ([_ (in-range 5)])
-        (begin0 (list (selected) (previewed))
-                (press 'down))))
-    (check-equal? steps
-                  '(("2: (provide x unused)" "2: x")
-                    ("6: (f x)" "6: x")
-                    ("4: x" "4: x")
-                    ("5: (list x)" "5: x")
-                    ("5: (list x)" "5: x")))
-    (check-equal? opened '()))
+       (define (press key [command? #f])
+         (define mac? (eq? (system-type 'os) 'macosx))
+         (send window on-subwindow-char window
+               (new key-event% [key-code key]
+                    [meta-down (and command? mac?)] [control-down (and command? (not mac?))])))
+       (define (of-model get) (get (send window get-model)))
+       (define (header) (of-model (λ (model) (list (get-field title model) (get-field detail model)))))
+       (define (selected)
+         (define r (of-model (λ (model) (get-field selected model))))
+         (and r (format "~a: ~a" (add1 (reference-line r)) (reference-text r))))
+       (define (shown) (of-model (λ (model) (get-field shown model))))
+       (define (previewed)
+         (match (and (shown) (code-selected (shown)))
+           [(mark start (? values end))
+            (define preview (send window get-preview))
+            (format "~a: ~a" (add1 (send preview position-paragraph start)) (send preview get-text start end))]
+           [_ #f]))
 
-  (test-case "enter jumps and leaves the window open, escape closes it"
-    (show-references defining 'x)
-    (press #\return)
-    (check-equal? opened (list defining))
-    (check-true (send window is-shown?))
-    (press 'escape)
-    (check-false (send window is-shown?)))
+       (test-case "references of a global in two files, without the locals of the same name"
+         (show-references defining 'x)
+         (check-equal? (header) '("x" "4 references in 2 files"))
+         (define steps
+           (for/list ([_ (in-range 5)])
+             (begin0 (list (selected) (previewed))
+                     (press 'down))))
+         (check-equal? steps
+                       '(("2: (provide x unused)" "2: x")
+                         ("6: (f x)" "6: x")
+                         ("4: x" "4: x")
+                         ("5: (list x)" "5: x")
+                         ("5: (list x)" "5: x")))
+         (check-equal? opened '()))
 
-  (test-case "a file that is not analyzed is said to be so"
-    (show-not-analyzed (build-path directory "other.rkt"))
-    (check-equal? (send window get-label) "References: other.rkt")
-    (check-false (selected)))
+       (test-case "enter jumps and leaves the window open, escape closes it"
+         (show-references defining 'x)
+         (press #\return)
+         (check-equal? opened (list defining))
+         (check-true (send window is-shown?))
+         (press 'escape)
+         (check-false (send window is-shown?)))
 
-  (send window close-canvases!)
-  (delete-directory/files directory))
+       (test-case "a file that is not analyzed is said to be so"
+         (show-not-analyzed (build-path directory "other.rkt"))
+         (check-equal? (send window get-label) "References: other.rkt")
+         (check-false (selected)))
+
+       (send window close-canvases!)
+       (delete-directory/files directory)))))

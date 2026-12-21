@@ -98,36 +98,36 @@
            "../test-preferences.rkt"
            "pane.rkt")
 
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define empty-pane%
+       (class pane%
+         (super-new [redraw void])
+         (define/override (view) '())
+         (define/override (viewport+content) (values 0 0))))
 
-  (define empty-pane%
-    (class pane%
-      (super-new [redraw void])
-      (define/override (view) '())
-      (define/override (viewport+content) (values 0 0))))
+     (define drawn-panel%
+       (class (drawing-mixin vertical-panel%)
+         (super-new)
+         (inherit add-canvas!)
+         (define content (new vertical-panel% [parent this]))
+         (define/override (get-content) content)
+         (define/override (add-canvases!) (add-canvas! content (new empty-pane%)))))
 
-  (define drawn-panel%
-    (class (drawing-mixin vertical-panel%)
-      (super-new)
-      (inherit add-canvas!)
-      (define content (new vertical-panel% [parent this]))
-      (define/override (get-content) content)
-      (define/override (add-canvases!) (add-canvas! content (new empty-pane%)))))
-
-  (test-case "a panel is drawn next to other widgets, a failure is told inside the panel"
-    (define frame (new frame% [label ""]))
-    (define panel (new drawn-panel% [parent frame]))
-    (define neighbor (new message% [parent frame] [label "neighbor"]))
-    (define content (send panel get-children))
-    (check-false (send panel get-painter))
-    (send panel open-drawing!)
-    (check-not-false (send panel get-painter))
-    (check-eq? (get-field parent (send panel get-tips)) frame)
-    (send panel show-unavailable! "no Metal device")
-    (check-false (send panel get-painter))
-    (check-regexp-match #rx"no Metal device$" (send (send (first (send panel get-children)) get-editor) get-text))
-    (check-equal? (send frame get-children) (list panel neighbor))
-    (send panel open-drawing!)
-    (check-equal? (send panel get-children) content)
-    (send panel close-canvases!)
-    (check-false (send panel get-painter))))
+     (test-case "a panel is drawn next to other widgets, a failure is told inside the panel"
+       (define frame (new frame% [label ""]))
+       (define panel (new drawn-panel% [parent frame]))
+       (define neighbor (new message% [parent frame] [label "neighbor"]))
+       (define content (send panel get-children))
+       (check-false (send panel get-painter))
+       (send panel open-drawing!)
+       (check-not-false (send panel get-painter))
+       (check-eq? (get-field parent (send panel get-tips)) frame)
+       (send panel show-unavailable! "no Metal device")
+       (check-false (send panel get-painter))
+       (check-regexp-match #rx"no Metal device$" (send (send (first (send panel get-children)) get-editor) get-text))
+       (check-equal? (send frame get-children) (list panel neighbor))
+       (send panel open-drawing!)
+       (check-equal? (send panel get-children) content)
+       (send panel close-canvases!)
+       (check-false (send panel get-painter))))))

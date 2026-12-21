@@ -179,104 +179,105 @@
            "../test-preferences.rkt"
            "../drawing/layout.rkt")
 
-  (isolate-preferences!)
-  (preferences:set-default 'current-project #f (λ (_) #t))
+  (call-with-isolated-preferences
+   (λ ()
+     (preferences:set-default 'current-project #f (λ (_) #t))
 
-  (define fixed (type (λ (font text) (* 8 (string-length text))) (λ (font) 16)))
-  (define left 0)
-  (define (call-with-panel use #:command [command '("/bin/sh" "-i")])
-    (define folder (make-temporary-directory))
-    (preferences:set 'current-project (path->string folder))
-    (set! left 0)
-    (define frame (new frame% [label ""]))
-    (define panel
-      (new terminal-panel% [parent frame] [leave! (λ () (set! left (add1 left)))] [command command]))
-    (dynamic-wind
-     void
-     (λ ()
-       (send panel open!)
+     (define fixed (type (λ (font text) (* 8 (string-length text))) (λ (font) 16)))
+     (define left 0)
+     (define (call-with-panel use #:command [command '("/bin/sh" "-i")])
+       (define folder (make-temporary-directory))
+       (preferences:set 'current-project (path->string folder))
+       (set! left 0)
+       (define frame (new frame% [label ""]))
+       (define panel
+         (new terminal-panel% [parent frame] [leave! (λ () (set! left (add1 left)))] [command command]))
+       (dynamic-wind
+        void
+        (λ ()
+          (send panel open!)
+          (draw! panel)
+          (use panel folder))
+        (λ ()
+          (send panel close!)
+          (delete-directory/files folder))))
+     (define (draw! panel #:width [width 656])
+       (send (send panel get-pane) items fixed width 400 (current-inexact-milliseconds)))
+     (define (texts panel #:width [width 656])
+       (string-join (for*/list ([item (draw! panel #:width width)] #:when (clip? item) [text (clip-items item)] #:when (words? text))
+                      (words-text text))
+                    "\n"))
+     (define (wait-until done? [what "it"])
+       (or (for/or ([_ 500])
+             (or (done?) (begin (yield) (sleep 0.01) #f)))
+           (fail-check (format "~a did not happen" what))))
+     (define (wait-for panel expected)
+       (wait-until (λ () (regexp-match? expected (texts panel))) expected))
+     (define (press! panel code #:on [receiver (send panel get-canvas)] #:control [control #f] #:command [command #f])
+       (send panel press-key! receiver
+             (new key-event% [key-code code] [control-down (or control (and command (not mac?)))]
+                  [meta-down (and command mac?)] [shift-down (and command (not mac?))])))
+     (define (type! panel text)
+       (for ([char text]) (press! panel (if (char=? char #\newline) #\return char))))
+     (define (type-after-draw! panel text)
        (draw! panel)
-       (use panel folder))
-     (λ ()
-       (send panel close!)
-       (delete-directory/files folder))))
-  (define (draw! panel #:width [width 656])
-    (send (send panel get-pane) items fixed width 400 (current-inexact-milliseconds)))
-  (define (texts panel #:width [width 656])
-    (string-join (for*/list ([item (draw! panel #:width width)] #:when (clip? item) [text (clip-items item)] #:when (words? text))
-                   (words-text text))
-                 "\n"))
-  (define (wait-until done? [what "it"])
-    (or (for/or ([_ 500])
-          (or (done?) (begin (yield) (sleep 0.01) #f)))
-        (fail-check (format "~a did not happen" what))))
-  (define (wait-for panel expected)
-    (wait-until (λ () (regexp-match? expected (texts panel))) expected))
-  (define (press! panel code #:on [receiver (send panel get-canvas)] #:control [control #f] #:command [command #f])
-    (send panel press-key! receiver
-          (new key-event% [key-code code] [control-down (or control (and command (not mac?)))]
-               [meta-down (and command mac?)] [shift-down (and command (not mac?))])))
-  (define (type! panel text)
-    (for ([char text]) (press! panel (if (char=? char #\newline) #\return char))))
-  (define (type-after-draw! panel text)
-    (draw! panel)
-    (type! panel text))
-  (define (processes-in panel)
-    (type! panel "echo shell:$$ && sleep 200 &\necho child:$!\n")
-    (wait-for panel #rx"child:[0-9]+")
-    (second (regexp-match #rx"child:([0-9]+)" (texts panel))))
-  (define (gone? pid)
-    (string=? "" (with-output-to-string (λ () (system* "/bin/ps" "-p" pid "-o" "pid=")))))
+       (type! panel text))
+     (define (processes-in panel)
+       (type! panel "echo shell:$$ && sleep 200 &\necho child:$!\n")
+       (wait-for panel #rx"child:[0-9]+")
+       (second (regexp-match #rx"child:([0-9]+)" (texts panel))))
+     (define (gone? pid)
+       (string=? "" (with-output-to-string (λ () (system* "/bin/ps" "-p" pid "-o" "pid=")))))
 
-  (when terminal-supported?
-    (test-case "keys typed in the terminal run commands in the folder of the project"
-      (call-with-panel
-       (λ (panel folder)
-         (define name (path->string (file-name-from-path folder)))
-         (type! panel "echo in:$(basename $(pwd))\n")
-         (wait-for panel (regexp (string-append "in:" (regexp-quote name))))
-         (check-equal? (send panel get-title) (string-append name " — sh")))))
+     (when terminal-supported?
+       (test-case "keys typed in the terminal run commands in the folder of the project"
+         (call-with-panel
+          (λ (panel folder)
+            (define name (path->string (file-name-from-path folder)))
+            (type! panel "echo in:$(basename $(pwd))\n")
+            (wait-for panel (regexp (string-append "in:" (regexp-quote name))))
+            (check-equal? (send panel get-title) (string-append name " — sh")))))
 
-    (test-case "without Rex the panel shows the login shell"
-      (define server (getenv "REX_SERVER"))
-      (putenv "REX_SERVER" "unix:///no/such/rex.sock")
-      (call-with-panel #:command #f
-       (λ (panel _folder)
-         (check-equal? (send (send panel get-shell) get-name) (path->string (file-name-from-path (login-shell))))))
-      (putenv "REX_SERVER" (or server "")))
+       (test-case "without Rex the panel shows the login shell"
+         (define server (getenv "REX_SERVER"))
+         (putenv "REX_SERVER" "unix:///no/such/rex.sock")
+         (call-with-panel #:command #f
+          (λ (panel _folder)
+            (check-equal? (send (send panel get-shell) get-name) (path->string (file-name-from-path (login-shell))))))
+         (putenv "REX_SERVER" (or server "")))
 
-    (test-case "selected text is copied, and pasted as if it was typed"
-      (call-with-panel
-       (λ (panel _folder)
-         (type! panel "PS1='$ '; clear; echo one'  'two\n")
-         (wait-for panel #rx"one  two")
-         (define before (send the-clipboard get-clipboard-string 0))
-         (send the-clipboard set-clipboard-string "echo pas''ted\necho tw''ice" 0)
-         (check-true (press! panel #\v #:command #t))
-         (wait-for panel #rx"pasted")
-         (wait-for panel #rx"echo tw''ice")
-         (check-false (regexp-match? #rx"twice" (texts panel)))
-         (define pane (send panel get-pane))
-         (send pane press! 0 16)
-         (send pane point! 400 16)
-         (send pane release! 400 16)
-         (check-true (press! panel #\c #:command #t))
-         (check-equal? (send the-clipboard get-clipboard-string 0) (send pane selected-text))
-         (check-regexp-match #rx"one  two" (send the-clipboard get-clipboard-string 0))
-         (send the-clipboard set-clipboard-string before 0))))
+       (test-case "selected text is copied, and pasted as if it was typed"
+         (call-with-panel
+          (λ (panel _folder)
+            (type! panel "PS1='$ '; clear; echo one'  'two\n")
+            (wait-for panel #rx"one  two")
+            (define before (send the-clipboard get-clipboard-string 0))
+            (send the-clipboard set-clipboard-string "echo pas''ted\necho tw''ice" 0)
+            (check-true (press! panel #\v #:command #t))
+            (wait-for panel #rx"pasted")
+            (wait-for panel #rx"echo tw''ice")
+            (check-false (regexp-match? #rx"twice" (texts panel)))
+            (define pane (send panel get-pane))
+            (send pane press! 0 16)
+            (send pane point! 400 16)
+            (send pane release! 400 16)
+            (check-true (press! panel #\c #:command #t))
+            (check-equal? (send the-clipboard get-clipboard-string 0) (send pane selected-text))
+            (check-regexp-match #rx"one  two" (send the-clipboard get-clipboard-string 0))
+            (send the-clipboard set-clipboard-string before 0))))
 
-    (test-case "when the shell exits the panel is left, opening it again starts a new one"
-      (call-with-panel
-       (λ (panel _folder)
-         (type! panel "exit\n")
-         (wait-until (λ () (= left 1)))
-         (check-false (send panel get-shell))
-         (send panel open!)
-         (type-after-draw! panel "echo ag''ain\n")
-         (wait-for panel #rx"again"))))
+       (test-case "when the shell exits the panel is left, opening it again starts a new one"
+         (call-with-panel
+          (λ (panel _folder)
+            (type! panel "exit\n")
+            (wait-until (λ () (= left 1)))
+            (check-false (send panel get-shell))
+            (send panel open!)
+            (type-after-draw! panel "echo ag''ain\n")
+            (wait-for panel #rx"again"))))
 
-    (test-case "closing the panel leaves no process"
-      (define child #f)
-      (call-with-panel (λ (panel _folder) (set! child (processes-in panel))))
-      (wait-until (λ () (gone? child)))
-      (check-equal? left 0))))
+       (test-case "closing the panel leaves no process"
+         (define child #f)
+         (call-with-panel (λ (panel _folder) (set! child (processes-in panel))))
+         (wait-until (λ () (gone? child)))
+         (check-equal? left 0))))))

@@ -70,39 +70,40 @@
   (require rackunit
            "../test-preferences.rkt")
 
-  (isolate-preferences!)
-  (set-terminal-default!)
+  (call-with-isolated-preferences
+   (λ ()
+     (set-terminal-default!)
 
-  (define toggled 0)
-  (define opened #f)
-  (define menu #f)
-  (define (make-button #:supported? supported?)
-    (new terminal-button% [parent (new frame% [label ""])] [supported? supported?]
-         [toggle! (λ () (set! toggled (add1 toggled)))] [open! (λ (terminal) (set! opened terminal))]
-         [pop-up! (λ (shown) (set! menu shown))]
-         [ask (λ (_parent _before) "kitty --single-instance")]
-         [installed (λ () (list (app "Rex") (app "Terminal")))]))
-  (define button (make-button #:supported? #t))
-  (define (press! button . kinds)
-    (set!-values (toggled opened menu) (values 0 #f #f))
-    (for ([kind (in-list kinds)])
-      (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12]))))
-  (define (items) (filter (λ (item) (is-a? item labelled-menu-item<%>)) (send menu get-items)))
-  (define (offered) (map (λ (item) (send item get-label)) (items)))
-  (define (choose! label)
-    (send (findf (λ (item) (equal? (send item get-label) label)) (items))
-          command (new control-event% [event-type 'menu])))
+     (define toggled 0)
+     (define opened #f)
+     (define menu #f)
+     (define (make-button #:supported? supported?)
+       (new terminal-button% [parent (new frame% [label ""])] [supported? supported?]
+            [toggle! (λ () (set! toggled (add1 toggled)))] [open! (λ (terminal) (set! opened terminal))]
+            [pop-up! (λ (shown) (set! menu shown))]
+            [ask (λ (_parent _before) "kitty --single-instance")]
+            [installed (λ () (list (app "Rex") (app "Terminal")))]))
+     (define button (make-button #:supported? #t))
+     (define (press! button . kinds)
+       (set!-values (toggled opened menu) (values 0 #f #f))
+       (for ([kind (in-list kinds)])
+         (send button on-event (new mouse-event% [event-type kind] [x 12] [y 12]))))
+     (define (items) (filter (λ (item) (is-a? item labelled-menu-item<%>)) (send menu get-items)))
+     (define (offered) (map (λ (item) (send item get-label)) (items)))
+     (define (choose! label)
+       (send (findf (λ (item) (equal? (send item get-label) label)) (items))
+             command (new control-event% [event-type 'menu])))
 
-  (test-case "a click shows or hides the terminal in DrRacket and opens no other program"
-    (press! button 'left-down 'left-up)
-    (check-equal? (list toggled opened menu) '(1 #f #f)))
+     (test-case "a click shows or hides the terminal in DrRacket and opens no other program"
+       (press! button 'left-down 'left-up)
+       (check-equal? (list toggled opened menu) '(1 #f #f)))
 
-  (test-case "a right click offers the terminals outside DrRacket, a typed command stays in the list"
-    (press! button 'right-down)
-    (check-equal? (list toggled opened (offered)) '(0 #f ("Open in Rex" "Open in Terminal" "Other…")))
-    (choose! "Open in Rex")
-    (check-equal? opened (app "Rex"))
-    (choose! "Other…")
-    (check-equal? opened (command "kitty --single-instance"))
-    (press! button 'right-down)
-    (check-equal? (offered) '("Open in Rex" "Open in Terminal" "Open in kitty --single-instance" "Other…"))))
+     (test-case "a right click offers the terminals outside DrRacket, a typed command stays in the list"
+       (press! button 'right-down)
+       (check-equal? (list toggled opened (offered)) '(0 #f ("Open in Rex" "Open in Terminal" "Other…")))
+       (choose! "Open in Rex")
+       (check-equal? opened (app "Rex"))
+       (choose! "Other…")
+       (check-equal? opened (command "kitty --single-instance"))
+       (press! button 'right-down)
+       (check-equal? (offered) '("Open in Rex" "Open in Terminal" "Open in kitty --single-instance" "Other…"))))))

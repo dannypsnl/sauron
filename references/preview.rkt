@@ -119,27 +119,27 @@
            "../test-preferences.rkt"
            "../test-screen.rkt")
 
-  (isolate-preferences!)
+  (call-with-isolated-preferences
+   (λ ()
+     (define source
+       (string-append* (for/list ([line (in-range 200)]) (format "(define name-~a \"中文\")\n" line))))
+     (define (position-of needle [text source])
+       (caar (regexp-match-positions (regexp-quote needle) text)))
+     (define (show! preview text start end)
+       (define chosen (mark start end))
+       (send preview show! (code "a.rkt" text (list chosen) chosen #f)))
+     (define (open-preview)
+       (define preview (new preview%))
+       (define screen (new test-screen%))
+       (send preview set-admin screen)
+       (values preview screen))
 
-  (define source
-    (string-append* (for/list ([line (in-range 200)]) (format "(define name-~a \"中文\")\n" line))))
-  (define (position-of needle [text source])
-    (caar (regexp-match-positions (regexp-quote needle) text)))
-  (define (show! preview text start end)
-    (define chosen (mark start end))
-    (send preview show! (code "a.rkt" text (list chosen) chosen #f)))
-  (define (open-preview)
-    (define preview (new preview%))
-    (define screen (new test-screen%))
-    (send preview set-admin screen)
-    (values preview screen))
-
-  (test-case "the marked line is in the middle, as far as the file allows"
-    (define-values (preview screen) (open-preview))
-    (define start (position-of "name-100"))
-    (show! preview source start (+ start 8))
-    (define line-top (send preview line-location 100))
-    (check-within (- line-top (get-field scrolled-to-y screen)) 150 20)
-    (define first-name (position-of "name-0"))
-    (show! preview source first-name (+ first-name 6))
-    (check-true (<= (get-field scrolled-to-y screen) 0))))
+     (test-case "the marked line is in the middle, as far as the file allows"
+       (define-values (preview screen) (open-preview))
+       (define start (position-of "name-100"))
+       (show! preview source start (+ start 8))
+       (define line-top (send preview line-location 100))
+       (check-within (- line-top (get-field scrolled-to-y screen)) 150 20)
+       (define first-name (position-of "name-0"))
+       (show! preview source first-name (+ first-name 6))
+       (check-true (<= (get-field scrolled-to-y screen) 0))))))
