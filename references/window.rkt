@@ -89,16 +89,16 @@
 (define (counted count thing)
   (format "~a ~a~a" count thing (if (= count 1) "" "s")))
 
-(define (show-references path id)
+(define (show-references path name found)
   (define unfinished (unfinished-count))
   (define groups
-    (group-references (references-to path id)
+    (group-references found
                       #:current-text current-text
                       #:project (preferences:get 'current-project)
                       #:first-file path))
   (define count (for/sum ([group (in-list groups)]) (length (file-group-references group))))
   (send (open-window) present!
-        (format "~a" id)
+        (format "~a" name)
         (string-append (format "~a in ~a" (counted count "reference") (counted (length groups) "file"))
                        (if (zero? unfinished) "" (format ", ~a still to analyze" (counted unfinished "file"))))
         groups
@@ -150,7 +150,7 @@
                         "(define 客廳 (area 5 4))"
                         "(printf \"客廳 ~a，陽台 ~a\\n\" 客廳 (area 3 1))")))
 
-  (define how-to "Click area or scale where it is defined while holding cmd")
+  (define how-to "Click a name where it is bound while holding cmd")
   (define editor-frame%
     (class frame:text%
       (inherit get-area-container get-editor)
@@ -169,9 +169,9 @@
            (define-values (x y)
              (send (get-editor) dc-location-to-editor-location (send event get-x) (send event get-y)))
            (define path (normalize-path (send (get-editor) get-filename)))
-           (define id (get-def path (send (get-editor) find-position x y)))
-           (send hint set-label (if id how-to "This is not a definition, DrRacket would jump to it"))
-           (when id (show-references path id))
+           (define found (references-at path (send (get-editor) find-position x y)))
+           (send hint set-label (if found how-to "This is not where a name is bound, DrRacket would jump to it"))
+           (when found (show-references path (car found) (cdr found)))
            #t]
           [else (super on-subwindow-event receiver event)]))))
 
@@ -240,8 +240,13 @@
             (format "~a: ~a" (add1 (send preview position-paragraph start)) (send preview get-text start end))]
            [_ #f]))
 
+       (define (show-at! path needle [offset 0])
+         (define text (file->string path))
+         (define found (references-at path (+ offset (caar (regexp-match-positions (regexp-quote needle) text)))))
+         (show-references path (car found) (cdr found)))
+
        (test-case "references of a global in two files, without the locals of the same name"
-         (show-references defining 'x)
+         (show-at! defining "(define x" 8)
          (check-equal? (header) '("x" "4 references in 2 files"))
          (define steps
            (for/list ([_ (in-range 5)])
@@ -255,8 +260,13 @@
                          ("5: (list x)" "5: x")))
          (check-equal? opened '()))
 
+       (test-case "references of a local are where it is used"
+         (show-at! defining "(define y" 8)
+         (check-equal? (header) '("y" "1 reference in 1 file"))
+         (check-equal? (selected) "5: (define (f x) (define y x) (+ x y))"))
+
        (test-case "enter jumps and leaves the window open, escape closes it"
-         (show-references defining 'x)
+         (show-at! defining "(define x" 8)
          (press #\return)
          (check-equal? opened (list defining))
          (check-true (send window is-shown?))

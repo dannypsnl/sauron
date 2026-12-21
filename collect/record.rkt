@@ -9,11 +9,13 @@
                      #:defs [defs (make-interval-map)]
                      #:requires [requires (make-hash)]
                      #:refs [refs (hash)]
+                     #:binders [binders (make-interval-map)]
                      #:text [text #""])
   (record doc
           defs
           requires
           refs
+          binders
           text))
 
 (struct record
@@ -21,6 +23,7 @@
     defs
     requires
     refs
+    binders
     text)
   #:transparent)
 

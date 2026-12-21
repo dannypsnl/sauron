@@ -157,9 +157,8 @@
   (define filename (send editor get-filename))
   (define start-pos (send editor get-start-position))
   (cond
-    [(and filename (get-def filename start-pos))
-     (define id (get-def filename start-pos))
-     (show-references filename id)]
+    [(and filename (references-at filename start-pos))
+     => (λ (found) (show-references filename (car found) (cdr found)))]
     [else
      (define tab (send editor get-tab))
      (and

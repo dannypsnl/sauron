@@ -6,7 +6,7 @@
          await-record
          requires-to
          get-doc
-         get-def
+         references-at
          references-to
          analyzed?
          unfinished-count)
@@ -142,8 +142,19 @@
 
 (define (get-doc path pos)
   (lookup path (λ (rec) (interval-map-ref (record-doc rec) pos #f))))
-(define (get-def path pos)
-  (lookup path (λ (rec) (interval-map-ref (record-defs rec) pos #f))))
+
+(define (references-at path pos)
+  (lookup path
+          (λ (rec)
+            (cond
+              [(interval-map-ref (record-defs rec) pos #f)
+               => (λ (id) (cons id (references-to path id)))]
+              [(interval-map-ref (record-binders rec) pos #f)
+               => (match-lambda
+                    [(cons name spans)
+                     (cons name
+                           (list (file-references path (bytes->string/utf-8 (record-text rec)) spans)))])]
+              [else #f]))))
 
 (define (analyzed? path)
   (hash-has-key? (unbox store) path))
@@ -179,7 +190,7 @@
     (caar (regexp-match-positions (regexp-quote needle) source)))
 
   (check-not-false (await-record collector-path))
-  (check-equal? (get-def collector-path (+ (position-of "(define (collect-from") 12))
+  (check-equal? (car (references-at collector-path (+ (position-of "(define (collect-from") 12)))
                 'collect-from)
   (check-true (string-contains? (get-doc collector-path (+ (position-of "(define (collect-from") 3))
                                 "reference/define.html"))
@@ -201,7 +212,7 @@
   (forget collector-path)
   (check-false (analyzed? collector-path))
   (check-equal? (unfinished-count) 0)
-  (check-false (get-def collector-path 0))
+  (check-false (references-at collector-path 0))
   (check-equal? (unfinished-count) 1)
   (check-not-false (await-record collector-path))
   (check-true (analyzed? collector-path)))

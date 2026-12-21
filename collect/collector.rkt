@@ -22,6 +22,7 @@
     (define requires (make-hash))
     (define refs (hash))
     (define definitions (make-hash))
+    (define binders (make-interval-map))
     (define arrows '())
 
     (define/private (add-ref! key reference-info)
@@ -67,10 +68,14 @@
       (add-ref! key (list src start end)))
 
     (define/override (syncheck:add-definition-target source-obj start end id mods)
-      (when (equal? source-obj src)
+      (when (and (equal? source-obj src) (spells? start end id))
         (log:debug "syncheck:add-definition-target ~a:~a" source-obj id)
         (hash-set! definitions (list start end) id)
         (interval-map-set! defs start end id)))
+
+    (define/private (spells? start end id)
+      (and (<= end (string-length text))
+           (string=? (substring text start end) (symbol->string id))))
 
     (define/private (add-refs-to-definitions!)
       (for ([a (in-list arrows)])
@@ -78,12 +83,24 @@
         (when id
           (add-ref! (list src id) (cons src (arrow-reference a))))))
 
+    (define/private (add-binders!)
+      (define references-of (make-hash))
+      (for ([a (in-list arrows)])
+        (hash-update! references-of (arrow-binder a) (λ (spans) (cons (arrow-reference a) spans)) '()))
+      (for ([(binder references) (in-hash references-of)])
+        (match-define (list start end) binder)
+        (when (<= end (string-length text))
+          (interval-map-set! binders start end
+                             (cons (substring text start end) (sort (remove-duplicates references) < #:key first))))))
+
     (define/public (build-record)
       (add-refs-to-definitions!)
+      (add-binders!)
       (make-record #:doc doc
                    #:defs defs
                    #:requires requires
                    #:refs refs
+                   #:binders binders
                    #:text (string->bytes/utf-8 text)))
     (super-new)))
 
@@ -132,8 +149,8 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
 (module+ test
   (require rackunit)
 
-  (define (collect content)
-    (define file (make-temporary-file "sauron~a.rkt"))
+  (define (collect content #:suffix [suffix "rkt"])
+    (define file (make-temporary-file (string-append "sauron~a." suffix)))
     (dynamic-wind
      void
      (λ ()
@@ -162,6 +179,18 @@ modifier author: Lîm Tsú-thuàn(GitHub: @dannypsnl)
       (positions-of "x" content))
     (check-equal? (sort (reference-starts 'x) <) (list use-before-definition set-use last-use))
     (check-equal? (reference-starts 'y) '()))
+
+  (test-case "a binder of any language lists where it is used, also a local one"
+    (define content (string-join '("#lang rhombus" "fun twice(n): n + n" "twice(1)") "\n"))
+    (define binders (record-binders (collect content #:suffix "rhm")))
+    (match-define (list binder first-use second-use) (positions-of "n" content))
+    (check-equal? (interval-map-ref binders binder)
+                  (list "n" (list first-use (add1 first-use)) (list second-use (add1 second-use)))))
+
+  (test-case "a definition is found where its name is written, not where a whole document is"
+    (define content (string-join '("#lang scribble/manual" "@(define (f x) x)" "@(f \"a\")") "\n"))
+    (define defs (record-defs (collect content #:suffix "scrbl")))
+    (check-equal? (interval-map-ref defs (car (positions-of "f" content)) #f) 'f))
 
   (for ([line-ending '("\n" "\r\n")])
     (test-case (format "positions count the characters an editor shows, lines end with ~s" line-ending)
