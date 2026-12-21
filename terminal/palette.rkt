@@ -1,7 +1,9 @@
 #lang racket/base
 
 (provide rgb-of
-         mixed)
+         mixed
+         channel->hex
+         black-on-white)
 
 (require racket/math)
 
@@ -22,6 +24,11 @@
     [else
      (define gray (+ 8 (* 10 (- index 232))))
      (list gray gray gray)]))
+
+(define (black-on-white) (values '(255 255 255) '(0 0 0)))
+
+(define (channel->hex channel)
+  (string-append (if (< channel 16) "0" "") (number->string channel 16)))
 
 (define (mixed from to amount)
   (for/list ([before (in-list from)] [after (in-list to)])

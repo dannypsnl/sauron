@@ -2,6 +2,7 @@
 
 (provide shell%
          login-shell
+         login-command
          end-shells!)
 
 (require racket/class
@@ -9,6 +10,7 @@
          racket/path
          racket/set
          "emulator.rkt"
+         "palette.rkt"
          "pty.rkt")
 
 (define slice 8192)
@@ -17,6 +19,7 @@
 (define (login-shell)
   (define chosen (getenv "SHELL"))
   (if (and chosen (file-exists? chosen)) chosen "/bin/sh"))
+(define (login-command) (list (login-shell) "-l"))
 
 (define (shell-environment)
   (define environment (environment-variables-copy (current-environment-variables)))
@@ -33,8 +36,8 @@
   (class object%
     (init folder columns rows)
     (init-field on-change on-exit)
-    (init [command (list (login-shell) "-l")]
-          [default-colors (λ () (values '(0 0 0) '(255 255 255)))])
+    (init [command (login-command)]
+          [default-colors black-on-white])
     (super-new)
 
     (define name (path->string (file-name-from-path (first command))))
@@ -93,7 +96,10 @@
     (set-add! running this)))
 
 (define (end-shells!)
-  (for ([ending (in-list (for/list ([shell (in-list (set->list running))]) (send shell stop! #:patience 200)))])
+  (define endings
+    (for/list ([shell (in-list (set->list running))])
+      (send shell stop! #:patience 200)))
+  (for ([ending (in-list endings)])
     (sync/timeout 3 ending)))
 
 (void (plumber-add-flush! (current-plumber) (λ (_) (end-shells!))))

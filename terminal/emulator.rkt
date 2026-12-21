@@ -6,6 +6,7 @@
          racket/list
          racket/match
          racket/string
+         "palette.rkt"
          "parser.rkt"
          "screen.rkt")
 
@@ -13,12 +14,14 @@
   (for/hasheqv ([from (in-string "`afgjklmnopqrstuvwxyz{|}~")]
                 [to (in-string "◆▒°±┘┐┌└┼⎺⎻─⎼⎽├┤┴┬│≤≥π≠£·")])
     (values from to)))
+(define shift-out #\u0E)
+(define shift-in #\u0F)
 
 (define emulator%
   (class object%
     (init columns rows)
     (init-field reply [on-message void]
-                [default-colors (λ () (values '(0 0 0) '(255 255 255)))])
+                [default-colors black-on-white])
     (super-new)
 
     (define screen (new screen% [columns columns] [rows rows]))
@@ -44,9 +47,10 @@
         [(#\tab) (send screen tab! 1)]
         [(#\newline #\vtab #\page) (send screen line-feed!)]
         [(#\return) (send screen move-to-column! 0)]
-        [(#\u0E) (set! drawing-set 1)]
-        [(#\u0F) (set! drawing-set 0)]
-        [else (void)]))
+        [else
+         (cond
+           [(char=? char shift-out) (set! drawing-set 1)]
+           [(char=? char shift-in) (set! drawing-set 0)])]))
 
     (define (escape intermediates final)
       (match* (intermediates final)
@@ -74,7 +78,10 @@
         (define given (and (< index (length parameters)) (list-ref parameters index)))
         (if (exact-integer? given) given default))
       (define count (max 1 (parameter 0 1)))
-      (define (part) (case (parameter 0) [(0) 'after] [(1) 'before] [else 'all]))
+      (define (erased-part) (case (parameter 0) [(0) 'after] [(1) 'before] [else 'all]))
+      (define (bottom-margin)
+        (define bottom (parameter 1 0))
+        (if (zero? bottom) (send screen get-rows) bottom))
       (match* (prefix intermediates final)
         [("" "" #\@) (send screen insert-cells! count)]
         [("" "" #\A) (send screen move-by! 0 (- count))]
@@ -100,8 +107,8 @@
         [((or "" "?") "" #\J)
          (if (= (parameter 0) 3)
              (send screen forget-history!)
-             (send screen erase-in-display! (part)))]
-        [((or "" "?") "" #\K) (send screen erase-in-line! (part))]
+             (send screen erase-in-display! (erased-part)))]
+        [((or "" "?") "" #\K) (send screen erase-in-line! (erased-part))]
         [("" "" #\L) (send screen insert-lines! count)]
         [("" "" #\M) (send screen delete-lines! count)]
         [("" "" #\P) (send screen delete-cells! count)]
@@ -114,9 +121,7 @@
              (send screen print! last-printed)))]
         [("" "" #\m) (send screen set-pen! (changed-style (send screen get-pen) parameters))]
         [("" "" #\r)
-         (send screen set-margins!
-               (sub1 count)
-               (sub1 (let ([bottom (parameter 1 0)]) (if (zero? bottom) (send screen get-rows) bottom))))]
+         (send screen set-margins! (sub1 count) (sub1 (bottom-margin)))]
         [("" "" #\s) (send screen save-cursor!)]
         [("" "" #\u) (send screen restore-cursor!)]
         [("" "" #\h) (when (= (parameter 0) 4) (set-field! inserts? screen #t))]
@@ -157,16 +162,16 @@
     (define (osc text)
       (match (regexp-match #rx"^([0-9]+);(.*)$" text)
         [(list _ (and kind (or "10" "11" "12")) "?")
-         (define-values (foreground background) (default-colors))
+         (define-values (background foreground) (default-colors))
          (answer "\e]~a;rgb:~a\e\\" kind
-                 (string-join (map four-digits (if (string=? kind "11") background foreground)) "/"))]
+                 (string-join (map doubled-hex (if (string=? kind "11") background foreground)) "/"))]
         [_ (void)]))
 
     (define parser
       (new parser% [print print] [control control] [escape escape] [csi csi] [osc osc] [apc on-message]))))
 
-(define (four-digits channel)
-  (define digits (string-append (if (< channel 16) "0" "") (number->string channel 16)))
+(define (doubled-hex channel)
+  (define digits (channel->hex channel))
   (string-append digits digits))
 
 (define (changed-style before parameters)
@@ -182,7 +187,7 @@
                                                     details)))
        (change (colored look kind color) rest)]
       [(list* (list 4 kind) rest) (change (struct-copy style look [underline? (not (eqv? kind 0))]) rest)]
-      [(list* code rest) (change (simply-changed look (if (exact-integer? code) code 0)) rest)])))
+      [(list* code rest) (change (changed-by-code look (if (exact-integer? code) code 0)) rest)])))
 
 (define (colored look kind color)
   (cond
@@ -198,7 +203,7 @@
     [(list* 2 red green blue rest) (values (map channel (list red green blue)) rest)]
     [_ (values #f '())]))
 
-(define (simply-changed look code)
+(define (changed-by-code look code)
   (case code
     [(0) plain]
     [(1) (struct-copy style look [bold? #t])]
@@ -227,7 +232,7 @@
     (define emulator
       (new emulator% [columns columns] [rows rows]
            [reply (λ (answer) (set! replies (append replies (list answer))))]
-           [default-colors (λ () (values '(0 0 0) '(255 255 10)))]))
+           [default-colors (λ () (values '(255 255 10) '(0 0 0)))]))
     (for ([text texts]) (send emulator feed! (string->bytes/utf-8 text)))
     emulator)
   (define (texts-of emulator)

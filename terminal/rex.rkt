@@ -12,12 +12,14 @@
          racket/string
          racket/unix-socket
          "emulator.rkt"
+         "palette.rkt"
          "websocket.rkt")
 
 (define api-revision 31)
 (define patience 10)
 (define most-typed-at-once 16384)
 (define terminal-name "com.superlogical.terminal")
+(define longest-label 128)
 
 (define (socket-path)
   (match (getenv "REX_SERVER")
@@ -82,7 +84,7 @@
 (define rex-shell%
   (class object%
     (init folder columns rows)
-    (init-field on-change on-exit [default-colors (λ () (values '(0 0 0) '(255 255 255)))] [connect connect-to-rex])
+    (init-field on-change on-exit [default-colors black-on-white] [connect connect-to-rex])
     (super-new)
 
     (define label (session-label folder))
@@ -238,15 +240,18 @@
 (define (session-label folder)
   (define path (path->string* folder))
   (define home (string-trim (path->string* (find-system-path 'home-dir)) "/" #:left? #f))
-  (define short (string-append "DrRacket " (if (string-prefix? path (string-append home "/")) (string-append "~" (substring path (string-length home))) path)))
-  (substring short (max 0 (- (string-length short) 128))))
+  (define shown-path
+    (if (string-prefix? path (string-append home "/"))
+        (string-append "~" (substring path (string-length home)))
+        path))
+  (define label (string-append "DrRacket " shown-path))
+  (substring label (max 0 (- (string-length label) longest-label))))
 (define (path->string* folder)
   (define path (if (path? folder) (path->string folder) folder))
   (if (string=? path "/") path (string-trim path "/" #:left? #f)))
 
 (define (hex channels)
-  (string-append* (for/list ([channel (in-list channels)])
-                    (string-append (if (< channel 16) "0" "") (number->string channel 16)))))
+  (string-append* (map channel->hex channels)))
 (define (from-base64url text)
   (base64-decode (string->bytes/latin-1 (string-replace (string-replace text "-" "+") "_" "/"))))
 (define (parts-of text)

@@ -54,9 +54,12 @@
         (define elapsed (- (current-inexact-milliseconds) last-redraw))
         (send redraw-timer start (max 0 (exact-ceiling (- frame-time elapsed))) #t)))
 
+    (define (call-with-emulator use)
+      (and shell (send shell call-with-emulator use)))
+
     (define pane
       (new terminal-pane% [redraw (λ () (redraw! canvas))] [get-colors current-colors] [focused? (λ () focused?)]
-           [call-with-emulator (λ (use) (and shell (send shell call-with-emulator use)))]
+           [call-with-emulator call-with-emulator]
            [fit! (λ (columns rows) (fit! columns rows))]
            [send-arrows!
             (λ (steps)
@@ -103,7 +106,7 @@
         (if (and (not command) (rex-running?))
             (new rex-shell% [folder folder] [columns columns] [rows rows]
                  [on-change redraw-soon!] [on-exit tell-ended!] [default-colors current-colors])
-            (new shell% [folder folder] [columns columns] [rows rows] [command (or command (list (login-shell) "-l"))]
+            (new shell% [folder folder] [columns columns] [rows rows] [command (or command (login-command))]
                  [on-change redraw-soon!] [on-exit tell-ended!] [default-colors current-colors])))
       (set! shell started)
       (send pane follow!)
@@ -131,10 +134,9 @@
     (define (bytes-of event)
       (key->bytes event
                   #:application-arrows?
-                  (and shell (send shell call-with-emulator (λ (emulator) (get-field application-arrows? emulator))))))
+                  (call-with-emulator (λ (emulator) (get-field application-arrows? emulator)))))
     (define (paste! text)
-      (define bracketed?
-        (and shell (send shell call-with-emulator (λ (emulator) (get-field bracketed-paste? emulator)))))
+      (define bracketed? (call-with-emulator (λ (emulator) (get-field bracketed-paste? emulator))))
       (define typed (string->bytes/utf-8 (regexp-replace* #rx"\r?\n" (string-replace text "\e" "") "\r")))
       (type! (if bracketed? (bytes-append #"\e[200~" typed #"\e[201~") typed)))
     (define (come-back!)
