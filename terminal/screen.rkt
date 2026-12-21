@@ -30,7 +30,10 @@
     (init-field columns rows)
     (super-new)
 
-    (define lines (build-vector rows (λ (_) (blank-row columns))))
+    (define (blank-lines) (build-vector rows (λ (_) (blank-row columns))))
+    (define (erased-row) (blank-row columns (erased-look pen)))
+
+    (define lines (blank-lines))
     (define main-lines #f)
     (define-values (x y) (values 0 0))
     (define wrap-next? #f)
@@ -102,16 +105,16 @@
         (set-cell! cells column blank look)))
 
     (define/public (print! char)
-      (define cells (vector-ref lines y))
-      (define glyphs (row-glyphs cells))
-      (define column x)
       (cond
-        [(and (char<? char #\u300) (< column (sub1 columns)) (not inserts?)
-              (vector-ref glyphs column) (vector-ref glyphs (add1 column)))
-         (vector-set! glyphs column char)
-         (vector-set! (row-styles cells) column pen)
-         (set! x (add1 column))]
+        [(replaces-one-narrow-cell? char)
+         (set-cell! (current-line) x char pen)
+         (set! x (add1 x))]
         [else (print-anywhere! char)]))
+
+    (define (replaces-one-narrow-cell? char)
+      (define glyphs (row-glyphs (current-line)))
+      (and (char<? char #\u300) (< x (sub1 columns)) (not inserts?)
+           (vector-ref glyphs x) (vector-ref glyphs (add1 x))))
 
     (define (print-anywhere! char)
       (define width (char-columns char))
@@ -173,12 +176,12 @@
       (define shift (min count (add1 (- to from))))
       (vector-copy! lines from lines (+ from shift) (add1 to))
       (for ([index (in-range (- (add1 to) shift) (add1 to))])
-        (vector-set! lines index (blank-row columns (erased-look pen)))))
+        (vector-set! lines index (erased-row))))
     (define (shift-down! from to count)
       (define shift (min count (add1 (- to from))))
       (vector-copy! lines (+ from shift) lines from (- (add1 to) shift))
       (for ([index (in-range from (+ from shift))])
-        (vector-set! lines index (blank-row columns (erased-look pen)))))
+        (vector-set! lines index (erased-row))))
 
     (define/public (scroll-up! count)
       (when (and (zero? top) (not main-lines))
@@ -211,7 +214,7 @@
     (define/public (erase-in-display! part)
       (define (erase-lines! from to)
         (for ([index (in-range from to)])
-          (vector-set! lines index (blank-row columns (erased-look pen)))))
+          (vector-set! lines index (erased-row))))
       (case part
         [(after) (erase-in-line! 'after) (erase-lines! (add1 y) rows)]
         [(before) (erase-lines! 0 y) (erase-in-line! 'before)]
@@ -259,10 +262,11 @@
       (set! cleared-tabs? #t))
 
     (define/public (save-cursor!) (set! saved (cursor x y pen)))
-    (define/public (restore-cursor!)
-      (set! pen (cursor-pen saved))
-      (set! x (min (cursor-x saved) (sub1 columns)))
-      (set! y (min (cursor-y saved) (sub1 rows)))
+    (define/public (restore-cursor!) (go-back-to! saved))
+    (define (go-back-to! place)
+      (set! pen (cursor-pen place))
+      (set! x (min (cursor-x place) (sub1 columns)))
+      (set! y (min (cursor-y place) (sub1 rows)))
       (set! wrap-next? #f))
 
     (define/public (show-alternate! on?)
@@ -270,15 +274,12 @@
         [(and on? (not main-lines))
          (set! main-lines lines)
          (set! saved-main (cursor x y pen))
-         (set! lines (build-vector rows (λ (_) (blank-row columns))))
+         (set! lines (blank-lines))
          (reset-margins!)]
         [(and (not on?) main-lines)
          (set! lines main-lines)
          (set! main-lines #f)
-         (set! x (min (cursor-x saved-main) (sub1 columns)))
-         (set! y (min (cursor-y saved-main) (sub1 rows)))
-         (set! pen (cursor-pen saved-main))
-         (set! wrap-next? #f)
+         (go-back-to! saved-main)
          (reset-margins!)]))
     (define (reset-margins!)
       (set!-values (top bottom) (values 0 (sub1 rows))))
@@ -302,9 +303,10 @@
           [main-lines
            (define-values (kept main-y) (fit-main main-lines (cursor-y saved-main) old-rows))
            (set! main-lines kept)
-           (set! saved-main (cursor (cursor-x saved-main) main-y (cursor-pen saved-main)))
+           (set! saved-main (struct-copy cursor saved-main [y main-y]))
            (set! lines
-                 (build-vector rows (λ (index) (if (< index old-rows) (widen (vector-ref lines index)) (blank-row columns)))))]
+                 (for/vector #:length rows ([index (in-range rows)])
+                   (if (< index old-rows) (widen (vector-ref lines index)) (blank-row columns))))]
           [else
            (define-values (kept new-y) (fit-main lines y old-rows))
            (set! lines kept)

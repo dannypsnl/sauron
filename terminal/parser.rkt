@@ -7,6 +7,9 @@
          racket/string)
 
 (define longest-sequence 4096)
+(define bell #\u7)
+(define escape-char #\u1B)
+(define cancels '(#\u18 #\u1A))
 
 (define parser%
   (class object%
@@ -20,12 +23,14 @@
     (define string-kind #f)
 
     (define/public (feed! received [start 0] [end (bytes-length received)])
-      (define input
-        (if (equal? undecoded #"") received (bytes-append undecoded (subbytes received start end))))
-      (define-values (from to) (if (eq? input received) (values start end) (values 0 (bytes-length input))))
-      (define complete (complete-until input from to))
-      (set! undecoded (if (= complete to) #"" (subbytes input complete to)))
-      (for ([char (in-string (bytes->string/utf-8 input #\uFFFD from complete))])
+      (define-values (input from to)
+        (if (equal? undecoded #"")
+            (values received start end)
+            (let ([joined (bytes-append undecoded (subbytes received start end))])
+              (values joined 0 (bytes-length joined)))))
+      (define decodable (end-of-whole-characters input from to))
+      (set! undecoded (subbytes input decodable to))
+      (for ([char (in-string (bytes->string/utf-8 input #\uFFFD from decodable))])
         (step! char)))
 
     (define (collect! char)
@@ -51,9 +56,9 @@
            [else (collect! char)])]
         [(osc apc string)
          (cond
-           [(char=? char #\u7) (finish-string!)]
-           [(char=? char #\u1B) (set! string-kind state) (set! state 'string-escape)]
-           [(memv char '(#\u18 #\u1A)) (enter! 'ground)]
+           [(char=? char bell) (finish-string!)]
+           [(char=? char escape-char) (set! string-kind state) (set! state 'string-escape)]
+           [(memv char cancels) (enter! 'ground)]
            [else (collect! char)])]
         [(string-escape)
          (set! state string-kind)
@@ -71,9 +76,9 @@
         [else (void)]))
 
     (define (control! char)
-      (case char
-        [(#\u1B) (enter! 'escape)]
-        [(#\u18 #\u1A) (enter! 'ground)]
+      (cond
+        [(char=? char escape-char) (enter! 'escape)]
+        [(memv char cancels) (enter! 'ground)]
         [else (control char)]))
 
     (define (after-escape! char)
@@ -104,17 +109,19 @@
         (define parts (map string->number (string-split parameter ":" #:trim? #f)))
         (cond [(null? parts) #f] [(null? (cdr parts)) (car parts)] [else parts]))))
 
-(define (complete-until input start end)
-  (define lead
+(define (continuation-byte? byte) (= (bitwise-and byte #xC0) #x80))
+
+(define (utf-8-length lead-byte)
+  (cond [(< lead-byte #xC0) 1] [(< lead-byte #xE0) 2] [(< lead-byte #xF0) 3] [(< lead-byte #xF8) 4] [else 1]))
+
+(define (end-of-whole-characters input start end)
+  (define last-lead
     (for/first ([index (in-range (sub1 end) (max (sub1 start) (- end 4)) -1)]
-                #:unless (= (bitwise-and (bytes-ref input index) #xC0) #x80))
+                #:unless (continuation-byte? (bytes-ref input index)))
       index))
-  (define needed
-    (if lead
-        (let ([byte (bytes-ref input lead)])
-          (cond [(< byte #xC0) 1] [(< byte #xE0) 2] [(< byte #xF0) 3] [(< byte #xF8) 4] [else 1]))
-        0))
-  (if (and lead (> (+ lead needed) end)) lead end))
+  (if (and last-lead (> (+ last-lead (utf-8-length (bytes-ref input last-lead))) end))
+      last-lead
+      end))
 
 (module+ test
   (require rackunit)
