@@ -344,6 +344,7 @@
 
 (module+ test
   (require rackunit
+           "../test-preferences.rkt"
            "../test-screen.rkt")
 
   (define code "(define a 1)\n(let loop ([x a])\n  (loop x))\n(list 1)\n")
@@ -394,17 +395,15 @@
     (check-equal? (code-in editor) code))
 
   (test-case "a shortcut on a character does not swallow it, a shortcut with cmd/ctrl types nothing"
-    (define (shortcut! key)
-      (send (keymap:get-user) add-function "shortcut" void)
-      (send (keymap:get-user) map-function key "shortcut"))
     (define mac? (eq? (system-type 'os) 'macosx))
-    (shortcut! "(")
-    (shortcut! (if mac? "d:r" "c:r"))
-    (define editor (start-renaming-loop))
-    (type! editor "a(b")
-    (send editor on-char (new key-event% [key-code #\r] [meta-down mac?] [control-down (not mac?)]))
-    (press! editor #\return)
-    (check-equal? (code-in editor) "(define a 1)\n(let a(b ([x a])\n  (a(b x))\n(list 1)\n"))
+    (call-with-extra-keys
+     (list "(" (if mac? "d:r" "c:r"))
+     (λ ()
+       (define editor (start-renaming-loop))
+       (type! editor "a(b")
+       (send editor on-char (new key-event% [key-code #\r] [meta-down mac?] [control-down (not mac?)]))
+       (press! editor #\return)
+       (check-equal? (code-in editor) "(define a 1)\n(let a(b ([x a])\n  (a(b x))\n(list 1)\n"))))
 
   (test-case "lines move down to make room for the field, and back afterwards"
     (define (height-after finish)
