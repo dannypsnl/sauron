@@ -182,6 +182,7 @@
       (define (shift range) (and range (shift-range range start change)))
       (set!-values (range-in-use last-selected) (values (shift range-in-use) (shift last-selected)))
       (unless replacing?
+        (stop!)
         (set! edits (cons (cons start change) edits))
         (send after-edit start pause-after-edit #t)))
 
@@ -282,6 +283,15 @@
            (check-equal? (content text) "one two one\ntwo one")
            (await-matches search)
            (check-equal? (vector-length (send search get-matches)) 3))))
+
+     (test-case "replacing waits for the matches of the edited text, not of the text before"
+       (call-with-search "foo bar"
+         (λ (text search)
+           (send search ask! #:text "bar")
+           (send search replace! "new")
+           (send text insert "more " 0)
+           (await-matches search)
+           (check-equal? (content text) "more foo new"))))
 
      (test-case "only the selected lines are searched and replaced, the rest stays as it is"
        (call-with-search "one\none two one\none\none"
