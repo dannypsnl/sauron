@@ -94,6 +94,7 @@
 
     (define/private (show-problem! reason #:initializable? [can-initialize? #f])
       (set! current #f)
+      (set! awaited-direction #f)
       (set! selected #f)
       (set! selected-diff #f)
       (set! latest-diff #f)
@@ -118,6 +119,7 @@
 
     (define/private (show-repository! answer)
       (unless (and current (equal? (repository-root current) (repository-root answer)))
+        (take-step!)
         (set! selected #f)
         (set! selected-diff #f)
         (set! shown 'diff))
@@ -296,14 +298,16 @@
 
     (define/public (show-commits! direction)
       (set! awaited-direction (if current #f direction))
-      (when current
-        (take-step!)
-        (if (commits-page direction)
-            (show-commits-page! direction)
-            (set! fetched-for direction))
-        (unless remote-activity
-          (talk-to-remote! "Fetching…" "Fetch failed" #f network-worker fetch!))
-        (on-change)))
+      (cond
+        [current
+         (take-step!)
+         (if (commits-page direction)
+             (show-commits-page! direction)
+             (set! fetched-for direction))
+         (unless remote-activity
+           (talk-to-remote! "Fetching…" "Fetch failed" #f network-worker fetch!))
+         (on-change)]
+        [else (refresh!)]))
 
     (define/private (show-commits-page! direction)
       (set! shown direction)
@@ -460,6 +464,29 @@
   (define (call-with-plain-folder use)
     (define folder (make-temporary-directory))
     (dynamic-wind void (λ () (use folder)) (λ () (delete-directory/files folder))))
+
+  (test-case "commits asked for in one project are not shown in the next one"
+    (define plain (make-temporary-directory))
+    (call-with-clone #:ahead '("ahead")
+      (λ ()
+        (define mine (preferences:get 'current-project))
+        (define (open! model project)
+          (preferences:set 'current-project project)
+          (send model refresh!))
+        (define model (open-model))
+        (define (look) (list (send model get-shown) (send model get-notice)))
+        (open! model plain)
+        (settle! model)
+        (send model show-commits! 'outgoing)
+        (settle! model)
+        (open! model mine)
+        (settle! model)
+        (check-equal? (look) '(diff #f))
+        (send model show-commits! 'incoming)
+        (open! model (build-path mine 'up "colleague"))
+        (settle! model)
+        (check-equal? (look) '(diff #f))))
+    (delete-directory plain))
 
   (test-case "a project without a repository is left alone until told to initialize it"
     (call-with-files '()
