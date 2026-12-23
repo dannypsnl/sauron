@@ -17,12 +17,13 @@
 
 (define message-height 92)
 (define field-height 40)
+(define refresh-every (* 60 1000))
 
 (define changes-panel%
   (class (drawing-mixin vertical-panel%)
     (init-field model open-file leave! page-shown?)
     (super-new)
-    (inherit open-drawing! add-canvas! redraw! focus-on! get-tips)
+    (inherit open-drawing! close-canvases! add-canvas! redraw! focus-on! get-tips)
 
     (define changes-canvas #f)
     (define branch-canvas #f)
@@ -73,7 +74,15 @@
 
     (define/public (open!)
       (open-drawing!)
-      (send model refresh!))
+      (send model refresh!)
+      (send refresher start refresh-every))
+    (define/public (rest!)
+      (send refresher stop)
+      (stop-naming!))
+    (define/public (close!)
+      (rest!)
+      (close-canvases!))
+    (define refresher (new timer% [notify-callback (λ () (send model refresh!))]))
     (define/public (focus-list!) (focus-on! changes-canvas))
 
     (define (commit!)
@@ -197,7 +206,7 @@
        (send panel open!)
        (settle! model)
        (use panel model (send panel get-message))
-       (send panel close-canvases!))))
+       (send panel close!))))
   (define (settle! model)
     (define deadline (+ (current-inexact-milliseconds) 20000))
     (let wait ()

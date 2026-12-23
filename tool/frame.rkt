@@ -66,7 +66,7 @@
       (super-new)
       (set! refresh-buttons!
             (add-side-panel-buttons! (send this get-info-panel) #:key side-panel-key
-                                     #:get-shown (λ () (and (side-panel-shown?) (send side-panel get-shown)))
+                                     #:get-shown (λ () (send side-panel get-shown))
                                      #:toggle! (λ (page) (toggle-side-panel! page))))
       (unbind-cmd+k! (send this get-menu-bar))
 
@@ -106,30 +106,21 @@
         (when active?
           (send side-panel refresh!)))
 
-      (define/private (side-panel-shown?)
-        (and (memq side-panel (send side-by-side get-children)) #t))
       (define/private (toggle-side-panel! page)
-        (cond
-          [(and (side-panel-shown?) (eq? page (send side-panel get-shown)))
-           (preferences:set shown-key #f)
-           (place-side-panel!)
-           (send side-panel rest!)
-           (focus-editor!)]
-          [else (in-side-panel! (λ () (send side-panel show-page-of! page)))]))
+        (move-side-panel! (if (eq? page (send side-panel get-shown)) 'close page)))
+      (define/private (move-side-panel! event)
+        (preferences:set shown-key (not (eq? event 'close)))
+        (place-side-panel!)
+        (send side-panel move! event)
+        (send side-panel focus!))
       (define/private (place-side-panel!)
         (send side-by-side change-children
-              (λ (_) (if (preferences:get shown-key) (list side-panel editors) (list editors))))
-        (refresh-buttons!))
-      (define/private (in-side-panel! act!)
-        (preferences:set shown-key #t)
-        (unless (side-panel-shown?)
-          (place-side-panel!))
-        (act!))
+              (λ (_) (if (preferences:get shown-key) (list side-panel editors) (list editors)))))
 
       (define/override (show on?)
         (super show on?)
         (when (and on? (preferences:get shown-key))
-          (queue-callback (λ () (when (send this is-shown?) (send side-panel open!))) #f)))
+          (queue-callback (λ () (when (send this is-shown?) (send side-panel move! (send side-panel get-last-page)))) #f)))
       (define/augment (on-close)
         (inner (void) on-close)
         (send side-panel close!))
@@ -150,14 +141,17 @@
         (define-values (side-panel-letter side-panel-prefix) (menu-shortcut side-panel-key))
         (new menu-item% [parent (send this get-show-menu)]
           [label "Show/Hide Side Panel"]
-          [callback (λ (c e) (toggle-side-panel! (send side-panel get-shown)))]
+          [callback (λ (c e) (toggle-side-panel! (send side-panel get-last-page)))]
           ;;; c+b show/hide side panel
           [shortcut side-panel-letter]
           [shortcut-prefix side-panel-prefix])
 
         (add-version-control-items!
          (send this get-show-menu)
-         (λ (direction) (in-side-panel! (λ () (send side-panel show-changes! direction)))))
+         (λ (direction)
+           (move-side-panel! 'changes)
+           (when direction
+             (send (send side-panel get-model) show-commits! direction))))
         (add-history-items! (send this get-show-menu))
 
         (send this add-terminal-button! (send tab-row get-end))

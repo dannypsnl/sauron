@@ -8,7 +8,6 @@
          "../version-control/panel.rkt")
 
 (define fetch-every (* 3 60 1000))
-(define refresh-every (* 60 1000))
 
 (define side-panel%
   (class vertical-panel%
@@ -16,10 +15,8 @@
     (super-new)
     (inherit change-children get-top-level-window)
 
-    (define open? #f)
-    (define shown 'files)
+    (define last-page 'files)
     (define page #f)
-    (define page-shown? #f)
 
     (define files
       (new file-tree-panel% [parent this] [open-file (λ (path) (show-code!) (open-file path))]
@@ -29,88 +26,90 @@
            [on-change (λ ()
                         (send changes redraw-all!)
                         (when page (send page redraw-all!)))]
-           [on-show (λ () (show-page!))]
+           [on-show (λ () (move! 'page))]
            [on-hide (λ () (if (in-page?) (leave!) (show-code!)))]))
     (define changes
       (new changes-panel% [parent this] [style '(deleted)] [model model]
            [open-file (λ (path) (show-code!) (open-file path))]
-           [leave! (λ () (leave!))] [page-shown? (λ () page-shown?)]))
+           [leave! (λ () (leave!))] [page-shown? (λ () (page-shown?))]))
     (define/public (get-files) files)
     (define/public (get-changes) changes)
     (define/public (get-page) page)
     (define/public (get-model) model)
-    (define/public (get-shown) shown)
+    (define/public (get-shown) (and (not (eq? state closed)) last-page))
+    (define/public (get-last-page) last-page)
+    (define (page-shown?) (eq? state on-page))
 
-    (define/public (open!)
-      (set! open? #t)
-      (send refresher start refresh-every)
-      (send (if (eq? shown 'files) files changes) open!))
-    (define/public (rest!)
-      (set! open? #f)
-      (send refresher stop)
-      (show-code!)
-      (send files rest!))
+    (define (closed event)
+      (case event
+        [(files) (show! 'files files) on-files]
+        [(changes) (show! 'changes changes) on-changes]
+        [else closed]))
+    (define (on-files event)
+      (case event
+        [(changes close) (send files rest!) (closed event)]
+        [else on-files]))
+    (define (on-changes event)
+      (case event
+        [(page) (cover-code!) on-page]
+        [(files close) (send changes rest!) (closed event)]
+        [else on-changes]))
+    (define (on-page event)
+      (case event
+        [(code) (uncover-code!) on-changes]
+        [(files close) (uncover-code!) (on-changes event)]
+        [else on-page]))
+    (define state closed)
+    (define/public (move! event)
+      (set! state (state event))
+      (on-turn))
+    (define/public (show-code!) (move! 'code))
+    (define (show! name panel)
+      (set! last-page name)
+      (change-children (λ (_) (list panel)))
+      (send panel open!))
+
+    (define/public (focus!)
+      (case (get-shown)
+        [(files) (send (send (send files get-search) get-canvas) focus)]
+        [(changes) (send changes focus-list!)]
+        [else (focus-code!)]))
     (define/public (close!)
-      (rest!)
+      (move! 'close)
       (send files close!)
-      (send changes close-canvases!)
+      (send changes close!)
       (when page (send page close-canvases!)))
 
     (define/public (follow! path) (send files follow! path))
     (define/public (refresh!)
-      (when (and open? (eq? shown 'changes))
+      (when (eq? (get-shown) 'changes)
         (send model refresh!)))
-    (define refresher (new timer% [notify-callback (λ () (refresh!))]))
     (define (project-changed! _key _project) (queue-callback (λ () (refresh!))))
     (preferences:add-callback 'current-project project-changed! #t)
 
-    (define (turn-to! chosen)
-      (unless (eq? chosen shown)
-        (set! shown chosen)
-        (send files stop-naming!)
-        (send changes stop-naming!)
-        (change-children (λ (_) (list (if (eq? shown 'files) files changes))))
-        (on-turn))
-      (open!))
-    (define/public (show-files!)
-      (show-code!)
-      (turn-to! 'files)
-      (send (send (send files get-search) get-canvas) focus))
-    (define/public (show-changes! [direction #f])
-      (turn-to! 'changes)
-      (when direction
-        (send model show-commits! direction))
-      (send changes focus-list!))
-    (define/public (show-page-of! chosen)
-      (if (eq? chosen 'files) (show-files!) (show-changes!)))
-
-    (define (show-page!)
-      (unless page-shown?
-        (define code (get-code-panel))
-        (unless page
-          (set! page (new page-panel% [parent (send code get-parent)] [style '(deleted)] [model model]
-                          [leave! (λ () (leave!))]
-                          [press-key! (λ (receiver event) (send changes press-key! receiver event))])))
-        (set! page-shown? #t)
-        (swap! code page)
-        (send page open-drawing!)))
+    (define (cover-code!)
+      (define code (get-code-panel))
+      (unless page
+        (set! page (new page-panel% [parent (send code get-parent)] [style '(deleted)] [model model]
+                        [leave! (λ () (leave!))]
+                        [press-key! (λ (receiver event) (send changes press-key! receiver event))])))
+      (swap! code page)
+      (send page open-drawing!))
+    (define (uncover-code!)
+      (swap! page (get-code-panel))
+      (send page close-drawing!)
+      (send changes redraw-all!))
     (define (inside? window area)
       (and window area (or (eq? window area) (inside? (send window get-parent) area))))
     (define (in-page?)
-      (and page-shown?
+      (and (page-shown?)
            (inside? (send (get-top-level-window) get-edit-target-window) page)))
     (define/public (press-key! receiver event otherwise)
       (cond
         [(not (or (inside? receiver this) (inside? receiver page))) (otherwise)]
         [(not (or (send event get-meta-down) (send event get-control-down))) #f]
-        [else (or (if (eq? shown 'files) (send files press-key! event) (send changes press-key! receiver event))
+        [else (or (if (eq? (get-shown) 'files) (send files press-key! event) (send changes press-key! receiver event))
                   (otherwise))]))
-    (define/public (show-code!)
-      (when page-shown?
-        (set! page-shown? #f)
-        (swap! page (get-code-panel))
-        (send page close-drawing!)
-        (send changes redraw-all!)))
     (define (swap! old new)
       (send (send new get-parent) change-children
             (λ (children) (append (remq* (list old new) children) (list new)))))
@@ -145,7 +144,7 @@
        (define (right-side)
          (for/list ([child (send right get-children)])
            (cond [(eq? child tabs) 'tabs] [(eq? child code) 'code] [(eq? child (send side-panel get-page)) 'page])))
-       (send side-panel open!)
+       (send side-panel move! 'files)
        (use side-panel right-side (λ () (begin0 events (set! events '()))))
        (send side-panel close!))))
   (define (settle! side-panel)
@@ -156,7 +155,7 @@
         (unless (yield) (sleep 0.01))
         (wait (sub1 tries)))))
   (define (show-changes! side-panel)
-    (send side-panel show-changes!)
+    (send side-panel move! 'changes)
     (settle! side-panel))
   (define (press! side-panel key)
     (define changes (send side-panel get-changes))
@@ -184,12 +183,23 @@
     (call-with-side-panel '("a")
       (λ (side-panel right-side _events)
         (check-equal? (pages side-panel) '(files))
-        (send side-panel show-page-of! 'changes)
-        (settle! side-panel)
+        (show-changes! side-panel)
         (check-equal? (pages side-panel) '(changes))
         (check-equal? (right-side) '(tabs code))
-        (send side-panel show-page-of! 'files)
+        (send side-panel move! 'files)
         (check-equal? (pages side-panel) '(files)))))
+
+  (test-case "the diff goes away with the changes, and does not come while they are not shown"
+    (call-with-side-panel '("a")
+      (λ (side-panel right-side _events)
+        (for ([elsewhere '(files close)])
+          (show-changes! side-panel)
+          (press! side-panel 'down)
+          (check-equal? (right-side) '(tabs page))
+          (send side-panel move! elsewhere)
+          (check-equal? (right-side) '(tabs code))
+          (press! side-panel 'down)
+          (check-equal? (right-side) '(tabs code))))))
 
   (test-case "choosing a file shows its diff in place of the code and below the tabs, escape brings the code back"
     (call-with-side-panel '("a" "b")
